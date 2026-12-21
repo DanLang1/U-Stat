@@ -66,14 +66,18 @@ type fakePinger struct {
 func (p fakePinger) Ping(context.Context) error { return p.err }
 
 func newTestRoutes(store *fakeStore, pinger fakePinger) http.Handler {
-	server := NewServer(
+	return newTestServer(store, pinger, &fakeScraper{}).Routes()
+}
+
+func newTestServer(store *fakeStore, pinger fakePinger, scraper *fakeScraper) *Server {
+	return NewServer(
 		shares.NewService(store),
 		showcase.NewService(store),
 		pinger,
 		"https://u-stat.app/s",
+		scraper,
 		slog.New(slog.DiscardHandler),
 	)
-	return server.Routes()
 }
 
 func serve(t *testing.T, routes http.Handler, method, target, body string) *httptest.ResponseRecorder {

@@ -48,6 +48,17 @@ func newClientRateLimiter(limit int, window time.Duration) *clientRateLimiter {
 
 // allow records a request from client and reports whether it is within the limit.
 func (l *clientRateLimiter) allow(client string) bool {
+	return l.take(client).allowed
+}
+
+type quota struct {
+	allowed   bool
+	limit     int
+	remaining int
+	resetIn   time.Duration
+}
+
+func (l *clientRateLimiter) take(client string) quota {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -57,15 +68,19 @@ func (l *clientRateLimiter) allow(client string) bool {
 	current, seen := l.clients[client]
 	windowExpired := now.Sub(current.start) >= l.window
 	if !seen || windowExpired {
-		l.clients[client] = clientWindow{start: now, count: 1}
-		return true
+		current = clientWindow{start: now}
 	}
-	if current.count >= l.limit {
-		return false
+	allowed := current.count < l.limit
+	if allowed {
+		current.count++
+		l.clients[client] = current
 	}
-	current.count++
-	l.clients[client] = current
-	return true
+	return quota{
+		allowed:   allowed,
+		limit:     l.limit,
+		remaining: l.limit - current.count,
+		resetIn:   current.start.Add(l.window).Sub(now),
+	}
 }
 
 // forgetExpiredClients runs at most once per window, so memory holds about two windows of clients.

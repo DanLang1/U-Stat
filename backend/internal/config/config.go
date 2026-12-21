@@ -2,6 +2,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"strings"
@@ -22,19 +23,12 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"),
-		Port:        envOr("PORT", defaultPort),
+		Port:        cmp.Or(os.Getenv("PORT"), defaultPort),
 		// Share URLs are built as `<base>/<type>/<id>`, so drop any trailing slash here.
-		ShareBaseURL: strings.TrimRight(envOr("SHARE_BASE_URL", defaultShareBaseURL), "/"),
+		ShareBaseURL: strings.TrimRight(cmp.Or(os.Getenv("SHARE_BASE_URL"), defaultShareBaseURL), "/"),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
 	return cfg, nil
-}
-
-func envOr(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }

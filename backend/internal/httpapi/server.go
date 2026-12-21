@@ -24,12 +24,14 @@ type Pinger interface {
 }
 
 type Server struct {
-	shares       *shares.Service
-	showcase     *showcase.Service
-	db           Pinger
-	shareBaseURL string
-	shareLimiter *clientRateLimiter
-	log          *slog.Logger
+	shares        *shares.Service
+	showcase      *showcase.Service
+	db            Pinger
+	shareBaseURL  string
+	shareLimiter  *clientRateLimiter
+	roster        RosterScraper
+	scrapeLimiter *clientRateLimiter
+	log           *slog.Logger
 }
 
 func NewServer(
@@ -37,15 +39,18 @@ func NewServer(
 	showcaseService *showcase.Service,
 	db Pinger,
 	shareBaseURL string,
+	rosterScraper RosterScraper,
 	log *slog.Logger,
 ) *Server {
 	return &Server{
-		shares:       sharesService,
-		showcase:     showcaseService,
-		db:           db,
-		shareBaseURL: shareBaseURL,
-		shareLimiter: newClientRateLimiter(maxSharesPerClientPerHour, shareRateLimitWindow),
-		log:          log,
+		shares:        sharesService,
+		showcase:      showcaseService,
+		db:            db,
+		shareBaseURL:  shareBaseURL,
+		shareLimiter:  newClientRateLimiter(maxSharesPerClientPerHour, shareRateLimitWindow),
+		roster:        rosterScraper,
+		scrapeLimiter: newClientRateLimiter(scrapeRequestsPerWindow, scrapeRateLimitWindow),
+		log:           log,
 	}
 }
 
@@ -57,6 +62,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /showcase", s.handleListShowcase)
 	mux.HandleFunc("GET /showcase/{id}", s.handleShowcasePayload)
 	mux.HandleFunc("POST /showcase/{id}/imports", s.handleRecordShowcaseImport)
+	mux.HandleFunc("GET /scrape", s.handleScrape)
 	// Share payloads are large, repetitive JSON: gzip cuts advanced-game downloads by about 8x.
 	// Clients that send Accept-Encoding get compressed bodies over gzhttp's minimum size.
 	return gzhttp.GzipHandler(mux)

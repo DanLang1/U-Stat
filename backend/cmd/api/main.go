@@ -18,6 +18,7 @@ import (
 	"github.com/DanLang1/ustat-api/internal/db"
 	"github.com/DanLang1/ustat-api/internal/httpapi"
 	"github.com/DanLang1/ustat-api/internal/logging"
+	"github.com/DanLang1/ustat-api/internal/roster"
 	"github.com/DanLang1/ustat-api/internal/shares"
 	"github.com/DanLang1/ustat-api/internal/showcase"
 )
@@ -65,7 +66,9 @@ func run(log *slog.Logger) error {
 	queries := db.New(pool)
 	shareService := shares.NewService(queries)
 	showcaseService := showcase.NewService(queries)
-	server := httpapi.NewServer(shareService, showcaseService, pool, cfg.ShareBaseURL, log)
+	server := httpapi.NewServer(
+		shareService, showcaseService, pool, cfg.ShareBaseURL, roster.NewScraper(), log,
+	)
 	httpServer := &http.Server{
 		Handler:           server.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,

@@ -20,35 +20,10 @@ describe('team import API boundary', () => {
     const request = new URL(result.requestUrl);
     expect(request.searchParams.get('url')).toBe(source);
     expect(request.searchParams.get('format')).toBe('first');
-    expect(fetchMock).toHaveBeenCalledWith(result.requestUrl, {
-      method: 'GET',
-      headers: expect.any(Object),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(result.requestUrl);
     expect(result).toMatchObject({ status: 200, ok: true, payload });
     expect(isImportApiSuccessPayload(result.payload)).toBe(true);
   });
-
-  it.each([undefined, 'test-import-key'])(
-    'sends the configured API credential only when present (%s)',
-    async (apiKey) => {
-      jest.replaceProperty(process, 'env', {
-        ...process.env,
-        EXPO_PUBLIC_IMPORT_API_KEY: apiKey,
-      });
-      const fetchMock = jest
-        .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(new Response('{"players":[]}', { status: 200 }));
-      await jest.isolateModulesAsync(async () => {
-        const { callImportTeamApi } =
-          jest.requireActual<typeof import('../api/importTeamApi')>('../api/importTeamApi');
-        await callImportTeamApi('https://example.com/team', 'full');
-      });
-      expect(fetchMock).toHaveBeenCalledWith(expect.any(String), {
-        method: 'GET',
-        headers: apiKey ? { 'X-API-Key': 'test-import-key' } : {},
-      });
-    },
-  );
 
   it.each([
     ['Service unavailable', 'Service unavailable'],

@@ -4,7 +4,6 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -160,7 +159,7 @@ export default function ImportTeamScreen() {
 
   return (
     <ThemedView style={[styles.container, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: !isFetching }} />
 
       <ScreenHeader
         title="IMPORT TEAM"
@@ -252,11 +251,7 @@ export default function ImportTeamScreen() {
         </Pressable>
       </ScrollView>
 
-      <Modal
-        visible={isFetching}
-        transparent
-        animationType="fade"
-        supportedOrientations={['portrait', 'landscape']}>
+      {isFetching && (
         <View style={[styles.loadingOverlay, { backgroundColor: palette.overlayDark60 }]}>
           <View
             style={[
@@ -270,7 +265,7 @@ export default function ImportTeamScreen() {
             </ThemedText>
           </View>
         </View>
-      </Modal>
+      )}
     </ThemedView>
   );
 }
@@ -346,7 +341,7 @@ function createStyles(sizeClass: SizeClass) {
       transform: [{ scale: 0.98 }],
     },
     loadingOverlay: {
-      flex: 1,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
       padding: scaleBySizeClass(24, sizeClass),

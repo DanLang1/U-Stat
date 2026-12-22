@@ -53,7 +53,7 @@ async function requestUstatApi(path: string, init?: RequestInit): Promise<Respon
 }
 
 /** Set per EAS environment; `.env.local` switches between the deployed and a local API. */
-function getUstatApiUrl(): string {
+export function getUstatApiUrl(): string {
   const url = process.env.EXPO_PUBLIC_USTAT_API_URL;
   if (!url) throw new Error('EXPO_PUBLIC_USTAT_API_URL is not set');
   return url;

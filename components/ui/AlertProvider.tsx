@@ -1,28 +1,24 @@
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons/static';
 import React, { createContext, useContext, useState } from 'react';
-import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/ThemedText';
+import { AlertOverlay } from '@/components/ui/AlertOverlay';
 import { useTheme } from '@/context/ThemeContext';
 import { getSizeClassValue, scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import { Fonts } from '@/theme/theme';
 
 interface AlertButton {
   text: string;
-  style?: 'default' | 'cancel' | 'destructive' | 'success';
+  style?: 'default' | 'cancel' | 'destructive';
   onPress?: () => void;
-  icon?: React.ReactNode;
 }
 
 export interface AlertOptions {
   title: string;
   message?: string;
   buttons?: AlertButton[];
-  prompt?: {
-    placeholder?: string;
-    defaultValue?: string;
-    onSubmit: (value: string) => void;
-  };
 }
 
 interface AlertContextType {
@@ -42,146 +38,87 @@ export function useAlert() {
 export function AlertProvider({ children }: { children: React.ReactNode }) {
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
-  const [visible, setVisible] = useState(false);
   const [options, setOptions] = useState<AlertOptions | null>(null);
-  const [inputValue, setInputValue] = useState('');
   const { palette } = useTheme();
 
   const showAlert = (alertOptions: AlertOptions) => {
+    Keyboard.dismiss();
     setOptions(alertOptions);
-    setInputValue(alertOptions.prompt?.defaultValue || '');
-    setVisible(true);
-  };
-
-  const handleButtonPress = (button: AlertButton) => {
-    setVisible(false);
-    button.onPress?.();
-  };
-
-  const handlePromptSubmit = () => {
-    setVisible(false);
-    options?.prompt?.onSubmit(inputValue);
   };
 
   const handleDismiss = () => {
-    setVisible(false);
+    setOptions(null);
   };
 
-  const buttons =
-    options?.buttons ?? (options?.prompt ? [] : [{ text: 'OK', style: 'default' as const }]);
+  const handleButtonPress = (button: AlertButton) => {
+    handleDismiss();
+    button.onPress?.();
+  };
+
+  const buttons: AlertButton[] = options?.buttons ?? [{ text: 'OK' }];
 
   return (
     <AlertContext.Provider value={{ showAlert }}>
       {children}
-      <Modal
-        visible={visible}
-        transparent
-        animationType="fade"
-        supportedOrientations={['portrait', 'landscape']}
-        onRequestClose={handleDismiss}>
-        <View style={[styles.overlay, { backgroundColor: palette.overlayDark70 }]}>
-          <View
-            style={[
-              styles.container,
-              { backgroundColor: palette.elevatedBg, borderColor: palette.overlay20 },
-            ]}>
-            <Pressable
-              style={[styles.closeButton, { backgroundColor: palette.overlay10 }]}
-              onPress={handleDismiss}
-              hitSlop={8}>
-              <MaterialCommunityIcons
-                name="close"
-                size={scaleBySizeClass(18, sizeClass)}
-                color={palette.textMuted}
-              />
-            </Pressable>
+      {options && (
+        <AlertOverlay onRequestClose={handleDismiss}>
+          <Animated.View
+            entering={FadeIn.duration(200)}
+            style={[styles.overlay, { backgroundColor: palette.overlayDark70 }]}>
+            <View
+              style={[
+                styles.container,
+                { backgroundColor: palette.elevatedBg, borderColor: palette.overlay20 },
+              ]}>
+              <Pressable
+                style={[styles.closeButton, { backgroundColor: palette.overlay10 }]}
+                onPress={handleDismiss}
+                hitSlop={8}>
+                <MaterialCommunityIcons
+                  name="close"
+                  size={scaleBySizeClass(18, sizeClass)}
+                  color={palette.textMuted}
+                />
+              </Pressable>
 
-            <ThemedText style={styles.title}>{options?.title}</ThemedText>
-            {options?.message && (
-              <ThemedText style={[styles.message, { color: palette.textMuted }]}>
-                {options.message}
-              </ThemedText>
-            )}
-            {options?.prompt && (
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: palette.text,
-                    borderColor: palette.overlay20,
-                    backgroundColor: palette.overlay05,
-                  },
-                ]}
-                value={inputValue}
-                onChangeText={setInputValue}
-                placeholder={options.prompt.placeholder}
-                placeholderTextColor={palette.textMuted}
-                autoFocus
-                selectTextOnFocus
-              />
-            )}
-            <View style={styles.buttonContainer}>
-              {options?.prompt ? (
-                <>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.button,
-                      { backgroundColor: palette.overlay10, borderColor: palette.overlay20 },
-                      styles.cancelButton,
-                      pressed && styles.buttonPressed,
-                    ]}
-                    onPress={handleDismiss}>
-                    <ThemedText style={styles.buttonText}>Cancel</ThemedText>
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.button,
-                      { backgroundColor: palette.accent },
-                      pressed && styles.buttonPressed,
-                    ]}
-                    onPress={handlePromptSubmit}>
-                    <ThemedText style={[styles.buttonText, { color: palette.textOnAccent }]}>
-                      Export
-                    </ThemedText>
-                  </Pressable>
-                </>
-              ) : (
-                buttons.map((button, index) => {
+              <ThemedText style={styles.title}>{options.title}</ThemedText>
+              {options.message && (
+                <ThemedText style={[styles.message, { color: palette.textMuted }]}>
+                  {options.message}
+                </ThemedText>
+              )}
+              <View style={styles.buttonContainer}>
+                {buttons.map((button) => {
                   const isCancel = button.style === 'cancel';
                   return (
                     <Pressable
-                      key={index}
+                      key={button.text}
                       style={({ pressed }) => [
                         styles.button,
+                        { backgroundColor: palette.accent },
                         isCancel && [
                           styles.cancelButton,
                           { backgroundColor: palette.overlay10, borderColor: palette.overlay20 },
                         ],
                         button.style === 'destructive' && { backgroundColor: palette.danger },
-                        button.style === 'success' && { backgroundColor: palette.success },
-                        button.style === 'default' && { backgroundColor: palette.accent },
-                        !button.style && { backgroundColor: palette.accent },
                         pressed && styles.buttonPressed,
                       ]}
                       onPress={() => handleButtonPress(button)}>
-                      <View style={styles.buttonContent}>
-                        {button.icon}
-                        <ThemedText
-                          style={[
-                            styles.buttonText,
-                            { color: isCancel ? palette.text : palette.textOnAccent },
-                          ]}>
-                          {button.text}
-                        </ThemedText>
-                      </View>
+                      <ThemedText
+                        style={[
+                          styles.buttonText,
+                          { color: isCancel ? palette.text : palette.textOnAccent },
+                        ]}>
+                        {button.text}
+                      </ThemedText>
                     </Pressable>
                   );
-                })
-              )}
+                })}
+              </View>
             </View>
-          </View>
-        </View>
-      </Modal>
+          </Animated.View>
+        </AlertOverlay>
+      )}
     </AlertContext.Provider>
   );
 }
@@ -223,14 +160,6 @@ function createStyles(sizeClass: SizeClass) {
       marginBottom: 22,
       lineHeight: scaleBySizeClass(20, sizeClass),
     },
-    input: {
-      borderWidth: 1,
-      borderRadius: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: scaleBySizeClass(16, sizeClass),
-      marginBottom: 20,
-    },
     buttonContainer: {
       flexDirection: 'row',
       gap: 12,
@@ -242,11 +171,6 @@ function createStyles(sizeClass: SizeClass) {
       borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    buttonContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
     },
     cancelButton: {
       borderWidth: 1,

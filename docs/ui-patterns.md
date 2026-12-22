@@ -15,11 +15,6 @@ switcher pill can stay centered without measuring.
 - Exit with `router.back()`. Use `router.dismissTo(...)` only when the target may not be directly
   underneath (the modal can be reached by `<Redirect>`) or the exit must
   change the target's params (`AdvancedGameSelectorModal` game selection).
-- Never call `showAlert` (`components/ui/AlertProvider.tsx`) from a modal route. Its root RN
-  `<Modal>` cannot present over an Expo Router modal on iOS; it stays invisible and keeps swallowing
-  touches after the route closes. Confirm inside the sheet instead (a `confirmingDelete` state that
-  swaps the sheet body). oxlint rejects importing `useAlert` in `app/(modals)/`, but it cannot see
-  indirect calls, so keep `showAlert` out of hooks and components that modal routes render.
 - Modal and sheet content uses the `background`, `text`, and `textMuted` palette tokens; alert
   dialogs and action menus that float above it use `elevatedBg`.
 

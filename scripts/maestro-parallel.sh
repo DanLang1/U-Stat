@@ -3,8 +3,8 @@
 # Run the Maestro suite with maestro-runner across several booted iOS simulators.
 #
 # Flows are pulled from a shared queue (--parallel) by the first N booted
-# simulators whose name matches MAESTRO_DEVICE_MODEL exactly, so every device
-# sees the same screen size. Other booted simulators (e.g. an iPad) are ignored.
+# simulators whose full name matches the MAESTRO_DEVICE_NAME regex. Other booted
+# simulators are ignored.
 #
 # Each simulator must already be booted with the dev client installed and
 # connected to Metro.
@@ -21,7 +21,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 SHARDS="${MAESTRO_SHARDS:-2}"
-DEVICE_MODEL="${MAESTRO_DEVICE_MODEL:-iPhone 17 Pro}"
+DEVICE_NAME="${MAESTRO_DEVICE_NAME:-Maestro Runner [0-9]+}"
 
 DRY_RUN=0
 MAESTRO_ARGS=()
@@ -37,13 +37,13 @@ while IFS= read -r udid; do
   BOOTED_UDIDS+=("$udid")
 done < <(
   xcrun simctl list devices booted |
-    sed -nE "s/^ +${DEVICE_MODEL} \(([0-9A-F-]{36})\) \(Booted\).*/\1/p"
+    sed -nE "s/^ +${DEVICE_NAME} \(([0-9A-F-]{36})\) \(Booted\).*/\1/p"
 )
 
 if ((${#BOOTED_UDIDS[@]} < SHARDS)); then
-  echo "Need $SHARDS booted '$DEVICE_MODEL' simulators; found ${#BOOTED_UDIDS[@]}." >&2
-  echo "Available '$DEVICE_MODEL' simulators:" >&2
-  xcrun simctl list devices available | grep -E "^ +${DEVICE_MODEL} \(" >&2 || true
+  echo "Need $SHARDS booted '$DEVICE_NAME' simulators; found ${#BOOTED_UDIDS[@]}." >&2
+  echo "Available '$DEVICE_NAME' simulators:" >&2
+  xcrun simctl list devices available | grep -E "^ +${DEVICE_NAME} \(" >&2 || true
   echo "Boot one with: xcrun simctl boot <UDID>, then install and open the dev client on it." >&2
   exit 1
 fi

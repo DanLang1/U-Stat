@@ -6,9 +6,10 @@ description: Run the U-Stat Maestro suite across several iOS simulators with `np
 # Maestro Parallel
 
 `npm run maestro:parallel` runs `scripts/maestro-parallel.sh`, which runs maestro-runner with
-`--parallel N` across the first N booted simulators named exactly `MAESTRO_DEVICE_MODEL` (default
-`iPhone 17 Pro`, `MAESTRO_SHARDS` default 2). Each simulator pulls the next flow from a shared
-queue. Extra arguments go after `maestro-runner test`, and `--dry-run` prints the resolved command.
+`--parallel N` across the first N booted simulators whose full name matches the `MAESTRO_DEVICE_NAME`
+regex (default `Maestro Runner [0-9]+`, `MAESTRO_SHARDS` default 2). Each simulator pulls the next
+flow from a shared queue. Extra arguments go after `maestro-runner test`, and `--dry-run` prints the
+resolved command.
 Read the **Driving Simulators Directly** section of `docs/testing.md` for install, dev-launcher,
 and port details.
 
@@ -20,8 +21,8 @@ Never start a run while another run is active on the same simulators (`pgrep -f 
    `openLink` raised an "Open in U-Stat (Dev)?" system prompt, so every flow on that shard failed at
    setup. On 26.3 the prompt appears once and is remembered after **Open**. Check runtimes with
    `xcrun simctl list devices available`; create a matching device with
-   `xcrun simctl create "iPhone 17 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro <runtime-id>`.
-2. Shut down any other simulator of the same model so the script picks the intended ones.
+   `xcrun simctl create "Maestro Runner 3" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro <runtime-id>`.
+2. Boot only the `Maestro Runner` simulators you want used; other simulators are ignored.
 3. Install the same dev-client build on every shard. Copy it from DerivedData or from another
    simulator (see `docs/testing.md`); compare `stat` dates on `UStatDev.app/UStatDev` if unsure.
 4. Do the one-time first-run steps by hand rather than adding them to flows: connect the dev client

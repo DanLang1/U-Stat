@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { CaptureMethodSelection } from '@/components/pre-game-confirm/CaptureMethodSelection';
 import { EditableSettingCard } from '@/components/pre-game-confirm/EditableSettingCard';
 import { FlipSelection } from '@/components/pre-game-confirm/FlipSelection';
 import { PlayersSettingCard } from '@/components/pre-game-confirm/PlayersSettingCard';
@@ -27,6 +28,7 @@ import { getContrastingTextColor } from '@/lib/colorUtils';
 import { MAX_TEAM_NAME_LENGTH } from '@/lib/constants';
 import { formatRatioFull } from '@/lib/genderRatioUtils';
 import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
+import { useTrackedGameSessionStore } from '@/store/gameSessionStore';
 import { useTrackedNumberPickerStore } from '@/store/numberPickerStore';
 import { useTrackedSettingsStore } from '@/store/settingsStore';
 import { useCurrentTeam, useTrackedTeamStore } from '@/store/teamStore';
@@ -88,6 +90,7 @@ export default function AdvancedPreGameConfirm() {
   const t2TextColor = getContrastingTextColor(t2Color);
 
   const { createGame } = useTrackedAdvancedTrackingStore();
+  const { captureMethod, setCaptureMethod } = useTrackedGameSessionStore();
 
   const { open: openPicker } = useTrackedNumberPickerStore();
 
@@ -492,6 +495,10 @@ export default function AdvancedPreGameConfirm() {
             attentionColor={selectedRatioOrbitColor}
             attentionRunKey={ratioOrbitRunKey}
           />
+        )}
+
+        {!isScrimmage && (
+          <CaptureMethodSelection captureMethod={captureMethod} onChange={setCaptureMethod} />
         )}
 
         <Pressable

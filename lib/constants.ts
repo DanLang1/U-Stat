@@ -39,6 +39,8 @@ export const STOPWATCH_TICK_MS = 100;
 /** Earliest valid year for recorded Ultimate games in the played-at editor. */
 export const MIN_PLAYED_AT_YEAR = 1968;
 
+export const MAX_NARRATION_SECONDS = 10 * 60;
+
 /** The most games, basic or advanced, one share link may hold. */
 export const MAX_SHARE_GAMES = 10;
 

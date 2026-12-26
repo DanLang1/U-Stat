@@ -18,6 +18,7 @@ import (
 	"github.com/DanLang1/ustat-api/internal/db"
 	"github.com/DanLang1/ustat-api/internal/httpapi"
 	"github.com/DanLang1/ustat-api/internal/logging"
+	"github.com/DanLang1/ustat-api/internal/narration"
 	"github.com/DanLang1/ustat-api/internal/roster"
 	"github.com/DanLang1/ustat-api/internal/shares"
 	"github.com/DanLang1/ustat-api/internal/showcase"
@@ -67,7 +68,8 @@ func run(log *slog.Logger) error {
 	shareService := shares.NewService(queries)
 	showcaseService := showcase.NewService(queries)
 	server := httpapi.NewServer(
-		shareService, showcaseService, pool, cfg.ShareBaseURL, roster.NewScraper(), log,
+		shareService, showcaseService, pool, cfg.ShareBaseURL, roster.NewScraper(),
+		newNarrationService(cfg.Narration, queries, log), log,
 	)
 	httpServer := &http.Server{
 		Handler:           server.Routes(),
@@ -101,4 +103,17 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+func newNarrationService(cfg *config.Narration, store narration.Store, log *slog.Logger) *narration.Service {
+	if cfg == nil {
+		return nil
+	}
+	return narration.NewService(
+		store,
+		narration.NewMacTranscriber(cfg.SpeechURL),
+		narration.NewClaudeReader(cfg.AnthropicAPIKey),
+		narration.Limits{PerDevice: cfg.DeviceDailyLimit, Total: cfg.DailyLimit},
+		log,
+	)
 }

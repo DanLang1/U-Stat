@@ -11,6 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type NarrationUsage struct {
+	Day        pgtype.Date
+	DeviceID   string
+	Recordings int32
+}
+
 type SharedPayload struct {
 	ID        string
 	Type      string

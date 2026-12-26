@@ -107,6 +107,15 @@ describe('game session actions', () => {
     expect(useGameStore.getState().currentGameStatus).toBe('fresh');
   });
 
+  it('does not narrate a scrimmage started after a narrated game', () => {
+    startAdvancedGameSession();
+    useGameSessionStore.getState().setCaptureMethod('narrate');
+
+    startAdvancedGameSession();
+
+    expect(useGameSessionStore.getState().captureMethod).toBe('tap');
+  });
+
   it('does not carry a line skipped in the previous game into a new game', () => {
     useGameStore.getState().setLineSkippedForNextPoint(true);
 

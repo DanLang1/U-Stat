@@ -44,6 +44,8 @@ function getAppId() {
   return 'com.langdk.ultimatestats';
 }
 
+const MICROPHONE_PERMISSION = 'Allow $(PRODUCT_NAME) to use the microphone for voice stat entry.';
+
 const APP_NAME = getAppName();
 const APP_SCHEME = getAppScheme();
 const APP_ID = getAppId();
@@ -161,9 +163,18 @@ export default {
     'expo-sqlite',
     'expo-status-bar',
     [
+      'expo-audio',
+      {
+        microphonePermission: MICROPHONE_PERMISSION,
+        // The app only records. Background playback is on by default and adds permissions the stores
+        // ask about.
+        enableBackgroundPlayback: false,
+      },
+    ],
+    [
       'expo-speech-recognition',
       {
-        microphonePermission: 'Allow $(PRODUCT_NAME) to use the microphone for voice stat entry.',
+        microphonePermission: MICROPHONE_PERMISSION,
         speechRecognitionPermission:
           'Allow $(PRODUCT_NAME) to use speech recognition for voice stat entry.',
         androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],

@@ -13,9 +13,11 @@ import {
 import { PersistedTeamState } from '../teamStore.types';
 
 const BASIC_GAME_STORAGE_KEY = 'ultimatestats-game-storage';
+const GAME_SESSION_STORAGE_KEY = 'ultimatestats-game-session';
 const LINE_PRESETS_STORAGE_KEY = 'ultimatestats-line-presets';
 const TEAM_STORAGE_KEY = 'ultimatestats-team-storage';
 const SETTINGS_STORAGE_KEY = 'ultimatestats-settings';
+const PENDING_NARRATIONS_STORAGE_KEY = 'ultimatestats-pending-narrations';
 
 /** The basic-game entry fields 2.6.0 kept the pre-game settings in. */
 type PersistedPreGameFields = {
@@ -84,7 +86,8 @@ type PersistedBasicGameEntryChangedSince260 = {
  * The complete storage difference from 2.6.0: the basic-game entry gains
  * `lineSkippedForNextPoint` (default false) and drops `currentTeam`, `savedTeams`, and
  * `savedGames` (now in SQLite) and its team colors, the settings entry gains the pre-game settings
- * that entry held, the line-presets entry drops the flag, and a team entry appears.
+ * that entry held, the line-presets entry drops the flag, the game-session entry gains
+ * `captureMethod` (default tap), and team and pending-narrations entries appear.
  */
 function withStorageChangesSince260(
   checkpoint: StorageCheckpoint,
@@ -100,6 +103,9 @@ function withStorageChangesSince260(
   const settingsEntry = expectedStorage[SETTINGS_STORAGE_KEY] as {
     state: Record<string, unknown>;
   };
+  const gameSessionEntry = expectedStorage[GAME_SESSION_STORAGE_KEY] as {
+    state: Record<string, unknown>;
+  };
 
   basicGameEntry.state.lineSkippedForNextPoint = false;
   delete basicGameEntry.state.currentTeam;
@@ -109,7 +115,12 @@ function withStorageChangesSince260(
   delete basicGameEntry.state.team2BgColor;
   settingsEntry.state = { ...settingsEntry.state, ...getMovedPreGameSettings(checkpoint) };
   delete linePresetsEntry.state.lineConfirmedForNextPoint;
+  gameSessionEntry.state.captureMethod = 'tap';
   expectedStorage[TEAM_STORAGE_KEY] = expectedTeamEntry;
+  expectedStorage[PENDING_NARRATIONS_STORAGE_KEY] = {
+    state: { deviceId: expect.any(String), pendingNarrations: [] },
+    version: 0,
+  };
 
   return expectedStorage;
 }

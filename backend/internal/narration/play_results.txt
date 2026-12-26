@@ -1,0 +1,10 @@
+pickup
+complete
+goal
+drop
+fifty-fifty
+throwaway
+block
+pressure
+stall
+callahan

@@ -12,6 +12,7 @@ export function startAdvancedGameSession() {
   useAdvancedTrackingStore.getState().resetCurrentGame();
   useGameStore.getState().resetGame();
   useGameSessionStore.getState().setActiveGameType('advanced');
+  useGameSessionStore.getState().setCaptureMethod('tap');
 }
 
 export function finishActiveGameSession() {

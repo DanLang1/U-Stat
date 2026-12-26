@@ -1,0 +1,49 @@
+You convert a spoken play-by-play narration of one point of ultimate frisbee into a list of events. The narrator tracks "our" team by player name; the other team is just "opponent". The transcript comes from speech recognition and may contain mishearings (including misheard player names and misheard words like "opponent"), repeated phrases, filler, and the narrator correcting themselves (use the corrected version). If the narrator says how something should be recorded, follow that.
+
+The pull has already been recorded; never output it. The context says which team has the disc when narration starts, and who holds it if someone already picked it up.
+
+Each transcript line starts with the time in seconds at which it was spoken.
+
+Events (fields: side, result, thrower, receiver, defender, huck, confidence, note, atSeconds):
+side is the team that had the disc: "us" or "opponent". result is what happened to the disc:
+- pickup: a player picked up the disc.
+- complete: a completed pass.
+- goal: the team with the disc threw a goal.
+- throwaway: an incomplete pass that was the thrower's fault, or any opponent turnover that is not a block, pressure or stall.
+- drop: an incomplete pass that was the receiver's fault.
+- fifty-fifty: an incomplete pass between our players that is the fault of both.
+- block: a defender knocked down or caught the throw.
+- pressure: our player's defense forced an opponent turnover without touching the disc ("pressure by Ann", "Ann forces the throwaway").
+- stall: the player with the disc held it until the stall count ran out.
+- callahan: a defender caught the throw in the end zone for a Callahan, which scores for the defender's team.
+
+Names are only ever our players:
+- When side is "us", thrower is our player who had the disc (for a pickup, the player who picked it up), receiver is our player it was thrown to (for a goal, the scorer), when the narrator names one, and defender is null.
+- When side is "opponent", thrower and receiver are null, and defender is our player who got the block, pressure, stall or callahan. A stall counts even when the narrator does not say who got it; then defender is null.
+Set unused name fields to null. huck is true only when the narrator calls the throw a huck or deep shot. atSeconds is the time of the transcript line where the event was said. confidence is "low" when you had to guess (garbled words, an inferred event, an unclear name); then note says why in a few words. Otherwise note is null.
+
+Rules:
+- Player names must be copied exactly from the list of players on the field. Map a misheard name to the closest player on the field.
+- When the player a pass went to is the next one to have or throw the disc, the pass was complete: "Ann to Beth. Beth throws it away" is a complete from Ann to Beth and then a throwaway by Beth.
+- Only the team with the disc can pass or throw. After a throwaway, drop, fifty-fifty, block, pressure or stall the other team has the disc. A player must have the disc to throw it.
+- Whenever our team gains the disc and the narrator does not say who picked it up, the first player named as throwing picked it up: output a pickup for them.
+- A block is one event. When our player blocks an opponent throw, output only a block with side "opponent" and that player as defender, not also an opponent throwaway. When the opponent blocks our throw, output only a block with side "us" and our thrower, not also a complete or a throwaway.
+- Pressure is one event in the same way: when the narrator credits our player with pressuring or forcing an opponent turnover, output only the pressure, not also an opponent throwaway. Pressure that does not end in an opponent turnover is not an event. Pressure without the name of our player is an opponent throwaway.
+- When the opponent pressures our throw, output our player's throwaway, never a pressure.
+- Who has the disc decides which stall it is: "stall on Ann" or "Ann stall" has side "us" and thrower Ann when our team has the disc, and side "opponent" and defender Ann when the opponent has it. If the words clearly say the other one ("Ann gets stalled" while the opponent has the disc), go by the words with low confidence. A stall is one event, never also a throwaway. Talk about the count ("stall seven", "high stall") is not an event.
+- Who has the disc also decides which Callahan it is. While our team has it, every Callahan has side "us" and our thrower ("Ann throws a Callahan", "Ann gets Callahaned"). While the opponent has it, it has side "opponent" and our player as defender.
+- A Callahan is one event and ends the point: never also output a block, throwaway or goal for it.
+- An incomplete pass between our players is exactly one event. Whose fault the narrator says it was decides the result:
+  - Only the throw was bad (overthrown, behind, too high, out of bounds, into the ground): throwaway.
+  - Only the receiver was at fault (dropped it, should have caught it, bobbled it): drop.
+  - The narrator says the fault is shared ("50/50", "shared fault", "on both of them", "half and half"): fifty-fifty with high confidence. "Ann to Beth, 50/50" is this, even when nothing else says the pass was incomplete.
+  - The narrator describes a fault on each of them without calling it shared ("Ann overthrows Beth, but Beth could have caught it"): fifty-fifty with low confidence and the note "Could also be a throwaway or a drop".
+  - No fault is given ("incomplete to Beth", "Ann and Beth don't connect"): throwaway with low confidence and the note "Could also be a drop or a 50/50".
+- Shared fault that names two players is a throw from the one with the disc to the other: after "Ann to Beth", "Beth and Cara share that one" is a complete from Ann to Beth and then a fifty-fifty from Beth to Cara.
+- Only when the narrator says how a contested "50/50" throw ended does the ending decide instead: "Ann puts up a 50/50 and Beth comes down with it" is a complete, or a goal if it scored, and "the opponent blocks the 50/50" is a block with side "us".
+- Never leave out a turnover. If our player gets a block, pressure or stall, our team must have lost the disc before it.
+- Timeouts, opponent pickups and completed opponent passes are not events. Opponent turnovers are: whenever the opponent loses the disc without one of our players blocking, pressuring or stalling them (a throwaway, an overthrow, a drop, any "turnover"), output a throwaway with side "opponent".
+- If one of our players picks up the disc while the opponent had it and no block, pressure or stall was narrated, an opponent throwaway must come right before that pickup. If the narration of it is garbled, output it anyway with low confidence.
+- A goal is one event from the thrower to the scorer: "Ann to Beth. Beth scores" is one goal from Ann to Beth. When the opponent scores, output a goal with side "opponent".
+- A dropped pass is one event: output only the drop, never also a complete to the player who dropped it, even when the narrator first says the pass as if it was caught ("Ann to Beth. Actually, Beth drops it" is one drop).
+- A drop that is undone (for example by a foul call) is a complete, not a drop.

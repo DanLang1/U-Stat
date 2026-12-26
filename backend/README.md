@@ -21,6 +21,15 @@ DATABASE_URL="postgres://localhost:5432/ustat_api" PORT=8787 go run ./cmd/api
 | `PORT`           | `8080`                 | Cloud Run sets this           |
 | `SHARE_BASE_URL` | `https://u-stat.app/s` | Prefix of returned share URLs |
 
+Narration is off unless `NARRATION_ENABLED` is `true`. It also needs:
+
+| Variable                       | Default  | Notes                                           |
+| ------------------------------ | -------- | ----------------------------------------------- |
+| `ANTHROPIC_API_KEY`            | required | Reads the plays; keep it in Secret Manager      |
+| `NARRATION_SPEECH_URL`         | required | Server that turns recordings into timed text    |
+| `NARRATION_DEVICE_DAILY_LIMIT` | `200`    | Recordings one device can send per day (UTC)    |
+| `NARRATION_DAILY_LIMIT`        | `500`    | Recordings all devices can send per day (UTC)   |
+
 ## Schema changes
 
 Add a migration with `goose -dir db/migrations create <name> sql`, then run `sqlc generate`. New

@@ -16,6 +16,7 @@ import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { DEFAULT_LINE_SIZE } from '@/lib/constants';
 import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
+import { useGameSessionStore } from '@/store/gameSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { createAdvancedGameScenario, participantRef } from '@/test/fixtures/advancedGameBuilder';
 import {
@@ -863,6 +864,20 @@ describe('advanced tracking routes', () => {
     expect(router.push).toHaveBeenCalledWith('/advanced-tracking/tracker-line-select');
   });
 
+  it('tracks by tapping unless the user picks Narrate', async () => {
+    const user = userEvent.setup();
+    arrangeCurrentTeam(advancedTestTeam);
+    await renderScreen(<AdvancedPreGameConfirm />);
+
+    expect(useGameSessionStore.getState().captureMethod).toBe('tap');
+    expect(screen.queryByText(/Requires internet/)).not.toBeOnTheScreen();
+
+    await user.press(screen.getByTestId('capture-method-narrate'));
+
+    expect(useGameSessionStore.getState().captureMethod).toBe('narrate');
+    expect(screen.getByText(/Requires internet/)).toBeVisible();
+  });
+
   it('creates the game with the line size chosen in the Players setting', async () => {
     const user = userEvent.setup();
     arrangeCurrentTeam(testTeam);
@@ -914,7 +929,7 @@ describe('advanced tracking routes', () => {
     });
   });
 
-  it('does not collect a flip result for a scrimmage', async () => {
+  it('does not offer a flip result or narration for a scrimmage', async () => {
     setMockSearchParams({ gameType: 'scrimmage' });
     arrangeCurrentTeam(testTeam);
     useSettingsStore.setState({ otherSideTeamName: 'Rivals' });
@@ -926,6 +941,7 @@ describe('advanced tracking routes', () => {
     expect(screen.getByText('Light')).toBeVisible();
     expect(screen.getByText('Dark')).toBeVisible();
     expect(screen.queryByText('FLIP RESULT')).not.toBeOnTheScreen();
+    expect(screen.queryByText('HOW WILL YOU TRACK?')).not.toBeOnTheScreen();
     expect(screen.getByText('WHO IS RECEIVING?')).toBeVisible();
   });
 

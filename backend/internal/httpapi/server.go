@@ -12,6 +12,7 @@ import (
 
 	"github.com/klauspost/compress/gzhttp"
 
+	"github.com/DanLang1/ustat-api/internal/narration"
 	"github.com/DanLang1/ustat-api/internal/shares"
 	"github.com/DanLang1/ustat-api/internal/showcase"
 )
@@ -24,14 +25,16 @@ type Pinger interface {
 }
 
 type Server struct {
-	shares        *shares.Service
-	showcase      *showcase.Service
-	db            Pinger
-	shareBaseURL  string
-	shareLimiter  *clientRateLimiter
-	roster        RosterScraper
-	scrapeLimiter *clientRateLimiter
-	log           *slog.Logger
+	shares           *shares.Service
+	showcase         *showcase.Service
+	db               Pinger
+	shareBaseURL     string
+	shareLimiter     *clientRateLimiter
+	roster           RosterScraper
+	scrapeLimiter    *clientRateLimiter
+	narration        *narration.Service
+	narrationLimiter *clientRateLimiter
+	log              *slog.Logger
 }
 
 func NewServer(
@@ -40,17 +43,20 @@ func NewServer(
 	db Pinger,
 	shareBaseURL string,
 	rosterScraper RosterScraper,
+	narrationService *narration.Service,
 	log *slog.Logger,
 ) *Server {
 	return &Server{
-		shares:        sharesService,
-		showcase:      showcaseService,
-		db:            db,
-		shareBaseURL:  shareBaseURL,
-		shareLimiter:  newClientRateLimiter(maxSharesPerClientPerHour, shareRateLimitWindow),
-		roster:        rosterScraper,
-		scrapeLimiter: newClientRateLimiter(scrapeRequestsPerWindow, scrapeRateLimitWindow),
-		log:           log,
+		shares:           sharesService,
+		showcase:         showcaseService,
+		db:               db,
+		shareBaseURL:     shareBaseURL,
+		shareLimiter:     newClientRateLimiter(maxSharesPerClientPerHour, shareRateLimitWindow),
+		roster:           rosterScraper,
+		scrapeLimiter:    newClientRateLimiter(scrapeRequestsPerWindow, scrapeRateLimitWindow),
+		narration:        narrationService,
+		narrationLimiter: newClientRateLimiter(maxNarrationsPerClientPerHour, narrationRateLimitWindow),
+		log:              log,
 	}
 }
 
@@ -63,6 +69,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /showcase/{id}", s.handleShowcasePayload)
 	mux.HandleFunc("POST /showcase/{id}/imports", s.handleRecordShowcaseImport)
 	mux.HandleFunc("GET /scrape", s.handleScrape)
+	mux.HandleFunc("GET /narration", s.handleNarrationStatus)
+	mux.HandleFunc("POST /narrations", s.handleNarrate)
 	// Share payloads are large, repetitive JSON: gzip cuts advanced-game downloads by about 8x.
 	// Clients that send Accept-Encoding get compressed bodies over gzhttp's minimum size.
 	return gzhttp.GzipHandler(mux)

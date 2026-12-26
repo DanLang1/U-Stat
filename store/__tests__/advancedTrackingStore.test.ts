@@ -1929,6 +1929,46 @@ describe('advancedTrackingStore', () => {
     });
   });
 
+  it('finishes recording a narrated point only once the game is saved', async () => {
+    createGame();
+    useAdvancedTrackingStore.getState().recordPull({
+      lines: homeLines,
+      puller: untracked,
+      receiver: august,
+      result: 'inbound',
+    });
+    const saveError = new Error('The disk is full');
+    jest.mocked(upsertAdvancedLiveSnapshot).mockRejectedValueOnce(saveError);
+
+    const narratedPoint = useAdvancedTrackingStore.getState().recordNarratedPoint({
+      events: [
+        {
+          side: 'us',
+          result: 'complete',
+          thrower: 'August',
+          receiver: 'Meves',
+          defender: null,
+          huck: false,
+          confidence: 'high',
+          note: null,
+          atSeconds: 2,
+        },
+      ],
+      activePlayers: [
+        { id: august.participantId, name: 'August' },
+        { id: meves.participantId, name: 'Meves' },
+      ],
+      recordingStartedAt: Date.now(),
+    });
+
+    await expect(narratedPoint).rejects.toThrow(saveError);
+    expect(getCurrentGame()?.points[0].possessions[0].actions.at(-1)).toMatchObject({
+      kind: 'throw',
+      result: 'complete',
+      toPlayer: meves,
+    });
+  });
+
   it('keeps metadata absent when creating a game without metadata', () => {
     useAdvancedTrackingStore.getState().createGame({
       focusSideId: homeSideId,

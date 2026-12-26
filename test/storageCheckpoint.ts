@@ -100,6 +100,9 @@ export async function coldStartApp() {
   const { useLinePresetsStore } = jest.requireActual<typeof import('@/store/linePresetsStore')>(
     '@/store/linePresetsStore',
   );
+  const { usePendingNarrationsStore } = jest.requireActual<
+    typeof import('@/store/advancedTracking/pendingNarrationsStore')
+  >('@/store/advancedTracking/pendingNarrationsStore');
   const { useSettingsStore } =
     jest.requireActual<typeof import('@/store/settingsStore')>('@/store/settingsStore');
   const { useTeamStore } =
@@ -124,6 +127,7 @@ export async function coldStartApp() {
     useGameStore,
     useGameSessionStore,
     useLinePresetsStore,
+    usePendingNarrationsStore,
     useSettingsStore,
     useTeamStore,
     useTournamentStore,

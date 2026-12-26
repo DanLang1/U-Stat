@@ -32,6 +32,7 @@ import {
   getDefaultHalftimeTimerState,
 } from '@/lib/advancedTracking/halftimeTimerUtils';
 import { applyInjurySubs, applyInjurySubUpdate } from '@/lib/advancedTracking/injurySubUtils';
+import { applyNarratedPoint } from '@/lib/advancedTracking/narration/narratedEvents';
 import { deriveRosterParticipantSyncPlan } from '@/lib/advancedTracking/participantSync';
 import type { AdvancedGameHistorySnapshot } from '@/lib/advancedTracking/persistenceTypes';
 import {
@@ -624,6 +625,26 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
           });
 
           return { ok: true, actionId: visibleActionId };
+        },
+
+        recordNarratedPoint: async (input) => {
+          const { hardCapMins, advancedSoftCapAtMins } = useSettingsStore.getState();
+          const capTiming = {
+            softCapAtMinutes: advancedSoftCapAtMins,
+            hardCapAtMinutes: hardCapMins,
+          };
+
+          const now = Date.now();
+          set((state) => {
+            const result = writeLiveGame(state, now, (liveGame) =>
+              applyNarratedPoint(liveGame, input, { newId: generateId, capTiming }),
+            );
+            pushUndoEntry(state, ...result.undoEntries);
+            if (result.isHalftimeBreakActive) {
+              setHalftimeBreakActive(state, true);
+            }
+          });
+          await persistCurrentLiveGame();
         },
 
         setCurrentPossessionRedZone: (isRedZone) => {

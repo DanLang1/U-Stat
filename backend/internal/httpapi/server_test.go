@@ -76,6 +76,7 @@ func newTestServer(store *fakeStore, pinger fakePinger, scraper *fakeScraper) *S
 		pinger,
 		"https://u-stat.app/s",
 		scraper,
+		nil,
 		slog.New(slog.DiscardHandler),
 	)
 }

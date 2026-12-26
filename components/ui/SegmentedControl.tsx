@@ -17,6 +17,7 @@ import { Fonts } from '@/theme/theme';
 interface SegmentOption<T extends string = string> {
   value: T;
   label: string;
+  badge?: string;
   testID?: string;
   activeColor?: string;
   activeTextColor?: string;
@@ -191,6 +192,25 @@ export function SegmentedControl<T extends string = string>({
                         numberOfLines={1}>
                         {option.label}
                       </ThemedText>
+                      {option.badge && (
+                        <View
+                          style={[
+                            styles.badge,
+                            {
+                              backgroundColor: isActive
+                                ? palette.overlay20
+                                : palette.accentTintStrong,
+                            },
+                          ]}>
+                          <ThemedText
+                            style={[
+                              styles.badgeText,
+                              { color: isActive ? palette.textOnAccent : palette.accent },
+                            ]}>
+                            {option.badge}
+                          </ThemedText>
+                        </View>
+                      )}
                     </Pressable>
                   )}
                   {option.actionIcon && option.onAction && !option.isEditing && (
@@ -341,13 +361,26 @@ function createStyles(sizeClass: SizeClass) {
     },
     button: {
       flex: 1,
+      flexDirection: 'row',
+      alignSelf: 'stretch',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: scaleBySizeClass(8, sizeClass),
       paddingHorizontal: scaleBySizeClass(8, sizeClass),
     },
     buttonText: {
+      flexShrink: 1,
       fontSize: scaleBySizeClass(18, sizeClass),
       fontFamily: Fonts.semiBold,
+    },
+    badge: {
+      paddingHorizontal: scaleBySizeClass(6, sizeClass),
+      paddingVertical: scaleBySizeClass(2, sizeClass),
+      borderRadius: scaleBySizeClass(6, sizeClass),
+    },
+    badgeText: {
+      fontSize: scaleBySizeClass(10, sizeClass),
+      fontFamily: Fonts.bold,
     },
     actionButton: {
       alignItems: 'center',

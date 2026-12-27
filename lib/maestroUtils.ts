@@ -169,6 +169,7 @@ function resetMaestroSetupState(team: SavedTeam) {
   });
 
   setSeedTeam(team);
+  useGameSessionStore.getState().setCaptureMethod('tap');
   useGameStore.setState((state) => {
     state.autoHalftimeEnabled = true;
     state.floaterEnabled = true;

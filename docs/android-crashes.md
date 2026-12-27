@@ -37,7 +37,7 @@ keep the exception local to the reproduced callsite.
 A reported Android Fabric `addViewAt` / child-already-has-parent crash occurs when Resume replaces
 an injury in/out summary with the live player grid, and also on Confirm Sub before Resume.
 
-`tracker.tsx` keeps the tracking surface on a non-collapsible native parent so Fabric does not
+`TapTracker.tsx` keeps the tracking surface on a non-collapsible native parent so Fabric does not
 flatten that swap. A `key={surfaceState.kind}` remount was tried and removed: Confirm writes the
 injury stoppage while Tracker is still mounted, so that key also remounted live-point → stoppage in
 the same turn as `TrackerInjurySub` dismissed.

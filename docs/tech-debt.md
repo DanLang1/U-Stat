@@ -49,7 +49,7 @@ rewrite it to describe only the remaining problem as it exists now.
 - A sidebar layout (grid full height on the left, chrome in a right column) was built and rejected:
   it lost the portrait look and left dead space in the sidebar. Do not retry it.
 - References:
-  `app/(main)/advanced-tracking/tracker.tsx`
+  `components/advancedTracking/TapTracker.tsx`
   `components/advancedTracking/bottomCard/LastActionCardFrame.tsx`
   `components/advancedTracking/TrackerActionFooter.tsx`
 

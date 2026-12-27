@@ -52,6 +52,10 @@ function arrangeDualTrackedPoint() {
     createdAt: 0,
     updatedAt: 0,
     gameType: 'scrimmage',
+    settings: {
+      locationMode: 'none',
+      format: { formatType: 'standard', gameTo: 15, halftimeAt: 8 },
+    },
     focusSideId: 'light',
     initialReceivingSideId: 'light',
     sides: [
@@ -799,6 +803,17 @@ describe('advanced tracking routes', () => {
       'Wind picked up after halftime.',
     );
     expect(screen.queryByTestId('advanced-game-note-editor')).not.toBeOnTheScreen();
+  });
+
+  it('does not offer narration while tracking both sides', async () => {
+    const user = userEvent.setup();
+    arrangeDualTrackedPoint();
+    await renderScreen(<TrackerScreen />);
+
+    await user.press(screen.getByTestId('tracker-menu-button'));
+
+    expect(screen.getByTestId('tracker-menu-game-note')).toBeVisible();
+    expect(screen.queryByTestId('tracker-menu-switch-capture-method')).not.toBeOnTheScreen();
   });
 
   it('adds a private note from the completed-point surface', async () => {

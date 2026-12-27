@@ -1,0 +1,90 @@
+appId: com.langdk.ultimatestats.dev
+name: Advanced Tracker Narrate
+tags:
+  - advanced
+---
+- runFlow: ../flows/setup-team-dashboard.yaml
+- tapOn:
+    id: 'dashboard-new-game-button'
+- tapOn:
+    id: 'new-game-sheet-advanced'
+- tapOn:
+    text: 'Zoboomafoo'
+- scrollUntilVisible:
+    element:
+      id: 'advanced-tracker-set-line-button'
+    direction: DOWN
+- tapOn:
+    id: 'capture-method-narrate'
+- scrollUntilVisible:
+    element:
+      id: 'advanced-tracker-set-line-button'
+    direction: DOWN
+- tapOn:
+    id: 'advanced-tracker-set-line-button'
+- tapOn:
+    id: 'player-chip-Joe'
+- tapOn:
+    id: 'player-chip-Jon'
+- tapOn:
+    id: 'player-chip-Mike'
+- tapOn:
+    id: 'player-chip-Molly'
+- tapOn:
+    id: 'player-chip-Kelly'
+- tapOn:
+    id: 'player-chip-Rachel'
+- tapOn:
+    id: 'player-chip-Joel'
+- tapOn:
+    id: 'line-select-confirm'
+- tapOn:
+    id: 'pull-skip-timing'
+
+# We receive, so the point opens on the narration screen.
+- extendedWaitUntil:
+    visible:
+      id: 'narration-possession'
+    timeout: 5000
+- assertVisible: 'We have the disc'
+
+# A timeout uses the usual overlay and returns to narration.
+- tapOn:
+    id: 'narration-timeout'
+- tapOn: 'Zoboomafoo'
+- tapOn:
+    id: 'stoppage-resume'
+- extendedWaitUntil:
+    visible:
+      id: 'narration-possession'
+    timeout: 5000
+
+# Tapping takes over the same point.
+- tapOn:
+    id: 'tracker-menu-button'
+- tapOn:
+    id: 'tracker-menu-switch-capture-method'
+- tapOn:
+    id: 'tracker-chip-Joe'
+- tapOn:
+    id: 'offense-throwaway'
+- assertVisible:
+    id: 'defense-opp-turn'
+
+# Back in narration, the opponent's possession is still tapped.
+- tapOn:
+    id: 'tracker-menu-button'
+- tapOn:
+    id: 'tracker-menu-switch-capture-method'
+- tapOn:
+    id: 'defense-opp-turn'
+- extendedWaitUntil:
+    visible:
+      id: 'narration-possession'
+    timeout: 5000
+- takeScreenshot:
+    path: .maestro/screenshots/advanced-tracker-narrate
+- tapOn:
+    id: 'narration-undo'
+- assertVisible:
+    id: 'defense-opp-turn'

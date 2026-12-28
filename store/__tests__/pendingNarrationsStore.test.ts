@@ -21,8 +21,6 @@ jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
   deleteNarrationAudio: (fileName: string) => mockAudioFiles.delete(fileName),
 }));
 
-const AUDIO_FILE_NAME = 'narration-1.m4a';
-
 function heard(event: Partial<NarratedEvent>): NarratedEvent {
   return {
     side: 'us',
@@ -44,10 +42,11 @@ const PASS_THEN_THROWAWAY = [
 ];
 
 function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
+  const audioFileName = `${id}.m4a`;
   const narration: PendingNarration = {
     id,
     pointId,
-    audioFileName: AUDIO_FILE_NAME,
+    audioFileName,
     recordingStartedAt: Date.now(),
     activePlayers: ADVANCED_TEST_PARTICIPANTS,
     lineup: {
@@ -56,7 +55,7 @@ function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
       players: ADVANCED_TEST_PARTICIPANTS.map((player) => player.name),
     },
   };
-  mockAudioFiles.add(AUDIO_FILE_NAME);
+  mockAudioFiles.add(audioFileName);
   usePendingNarrationsStore.getState().addPendingNarration(narration);
   return narration;
 }
@@ -120,7 +119,6 @@ describe('reading a pending narration', () => {
 
     await readPendingNarration(id);
     expect(getPossessions()).toHaveLength(2);
-    expect(mockAudioFiles.size).toBe(0);
   });
 
   it('keeps the recording and the tapped play when no plays were heard', async () => {
@@ -161,7 +159,7 @@ describe('reading a pending narration', () => {
     expect(pendingNarrations).toHaveLength(1);
   });
 
-  it('keeps the recording until the game with its plays is on disk', async () => {
+  it('keeps the recording unread until the game with its plays is on disk', async () => {
     let finishGameSave = () => {};
     mockHeardEvents(PASS_THEN_THROWAWAY);
     const { id } = addNarration(pointId);
@@ -176,12 +174,10 @@ describe('reading a pending narration', () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(usePendingNarrationsStore.getState().reading.phase).toBe('saving');
     expect(usePendingNarrationsStore.getState().pendingNarrations).toHaveLength(1);
-    expect(mockAudioFiles.size).toBe(1);
 
     finishGameSave();
     await read;
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
-    expect(mockAudioFiles.size).toBe(0);
   });
 
   it('does not offer to read a recording again once its plays are in the live game', async () => {
@@ -198,7 +194,6 @@ describe('reading a pending narration', () => {
 
     expect(reportError).toHaveBeenCalledWith('narration-save', saveError);
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
-    expect(mockAudioFiles.size).toBe(1);
   });
 
   it('writes nothing when another game was started while it was being read', async () => {
@@ -212,8 +207,8 @@ describe('reading a pending narration', () => {
     expect(usePendingNarrationsStore.getState().pendingNarrations).toHaveLength(1);
   });
 
-  it('keeps earlier plays that still need a check, and drops ones that were clear', async () => {
-    const { readPendingNarration } = usePendingNarrationsStore.getState();
+  it('keeps earlier recordings that still need a check, and drops ones that were clear', async () => {
+    const { readPendingNarration, clearReadNarrations } = usePendingNarrationsStore.getState();
     const readEvents = async (id: string, events: NarratedEvent[]) => {
       mockHeardEvents(events);
       addNarration(pointId, id);
@@ -228,5 +223,9 @@ describe('reading a pending narration', () => {
 
     const { readNarrations } = usePendingNarrationsStore.getState();
     expect(readNarrations.map(({ id }) => id)).toEqual(['unclear', 'latest']);
+    expect([...mockAudioFiles]).toEqual(['unclear.m4a', 'latest.m4a']);
+
+    clearReadNarrations();
+    expect(mockAudioFiles.size).toBe(0);
   });
 });

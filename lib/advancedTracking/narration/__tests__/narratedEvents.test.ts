@@ -349,9 +349,15 @@ describe('applyNarratedPoint', () => {
     ]);
   });
 
-  it('keeps the note of an event that was not heard clearly', () => {
+  it('says when an event was heard and why it was not clear', () => {
     const { steps } = narrate(arrangeReceivedPull(), [
-      heard({ result: 'pickup', thrower: 'Alex', confidence: 'low', note: 'garbled name' }),
+      heard({
+        result: 'pickup',
+        thrower: 'Alex',
+        confidence: 'low',
+        note: 'garbled name',
+        atSeconds: 4,
+      }),
     ]);
 
     expect(steps).toEqual([
@@ -359,6 +365,7 @@ describe('applyNarratedPoint', () => {
         kind: 'recorded',
         label: 'Alex picks up',
         note: 'garbled name',
+        saidAtSeconds: 4,
       },
     ]);
   });
@@ -399,6 +406,7 @@ describe('a play tapped before the recording was read', () => {
       kind: 'rejected',
       label: 'Casey block',
       note: 'You tapped this. The opponent does not have the disc',
+      saidAtSeconds: null,
     });
     expect(possessions).toHaveLength(1);
     expect(possessions[0].actions.at(-1)).toMatchObject({ kind: 'disc_pickup' });

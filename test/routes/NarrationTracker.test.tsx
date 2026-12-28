@@ -8,6 +8,7 @@ import { useGameSessionStore } from '@/store/gameSessionStore';
 import { jsonResponse } from '@/test/fetch';
 import { arrangeAdvancedPickupGame } from '@/test/fixtures/domain';
 import { resetAllStores } from '@/test/fixtures/resetStores';
+import { audioPlayer } from '@/test/mocks/expoAudio';
 import { resetMockRouter, router } from '@/test/mocks/expoRouter';
 import { renderScreen } from '@/test/render';
 
@@ -116,6 +117,27 @@ describe('narrating a game', () => {
     expect(screen.getByText('Could be Casey')).toBeVisible();
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
+  });
+
+  it('plays the recording from the start or from one play', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [
+          heardEvent({ thrower: 'Alex', receiver: 'Blair', atSeconds: 2 }),
+          heardEvent({ result: 'throwaway', thrower: 'Blair', atSeconds: 7 }),
+        ],
+      }),
+    );
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: '2 plays saved' }));
+
+    await user.press(screen.getByRole('button', { name: 'Play recording' }));
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(0);
+    await user.press(screen.getByRole('button', { name: 'Stop' }));
+
+    await user.press(screen.getByText('Blair throwaway'));
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(6.5);
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
   });
 
   it('never shows defense for a recording that ends in our goal', async () => {

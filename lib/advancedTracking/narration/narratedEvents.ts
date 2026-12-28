@@ -54,6 +54,8 @@ export interface NarrationStep {
   label: string;
   /** Why the step needs a look; null when it was heard clearly and fits the game. */
   note: string | null;
+  /** Where in the recording it was said; null for the held play, which was tapped. */
+  saidAtSeconds: number | null;
 }
 
 export type HeldPlayIntent = Extract<
@@ -264,8 +266,11 @@ export function applyNarratedPoint(
   input.events.forEach((event) => {
     saidAt = Math.max(saidAt, input.recordingStartedAt + Math.round(event.atSeconds * 1000));
 
+    const addStep = (step: Omit<NarrationStep, 'saidAtSeconds'>) => {
+      steps.push({ ...step, saidAtSeconds: event.atSeconds });
+    };
     const rejectPlay = (label: string, note: string) => {
-      steps.push({ kind: 'rejected', label, note });
+      addStep({ kind: 'rejected', label, note });
     };
     const recordPlay = (label: string, intent: CaptureIntent) => {
       const outcome = capture(intent);
@@ -278,7 +283,7 @@ export function applyNarratedPoint(
         getEligibleThrowTypes(throwResult).includes('huck');
       const isHuck = event.huck && canBeHuck;
       if (isHuck) markAsHuck(outcome.actionId);
-      steps.push({
+      addStep({
         kind: 'recorded',
         label: isHuck ? `${label} (huck)` : label,
         note: event.confidence === 'low' ? (event.note ?? 'Not heard clearly') : null,
@@ -286,7 +291,7 @@ export function applyNarratedPoint(
     };
     const addMissingPlay = (label: string, intent: CaptureIntent) => {
       if (!capture(intent).ok) return false;
-      steps.push({ kind: 'added', label, note: 'Not narrated; added to fit the game' });
+      addStep({ kind: 'added', label, note: 'Not narrated; added to fit the game' });
       return true;
     };
 
@@ -367,6 +372,7 @@ export function applyNarratedPoint(
         kind: 'rejected',
         label,
         note: `You tapped this. ${REJECTION_NOTES[outcome.reason]}`,
+        saidAtSeconds: null,
       });
     }
   }

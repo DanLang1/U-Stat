@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons/static';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
@@ -8,18 +9,33 @@ import { Fonts, Palette } from '@/theme/theme';
 
 interface NarrationPlayRowProps {
   step: NarrationStep;
+  /** Plays the recording from a moment in it. */
+  onPlay: (seconds: number) => void;
 }
 
-export function NarrationPlayRow({ step }: NarrationPlayRowProps) {
+export function NarrationPlayRow({ step, onPlay }: NarrationPlayRowProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
   const noteColor = getNoteColor(step, palette);
   const isRejected = step.kind === 'rejected';
+  const { saidAtSeconds } = step;
+  const wasSaid = saidAtSeconds != null;
 
   return (
-    <View style={styles.play}>
-      <View style={[styles.dot, { backgroundColor: noteColor }]} />
+    <Pressable
+      accessibilityRole={wasSaid ? 'button' : 'text'}
+      accessibilityHint={wasSaid ? 'Plays the recording from here' : undefined}
+      disabled={!wasSaid}
+      onPress={wasSaid ? () => onPlay(saidAtSeconds) : undefined}
+      style={({ pressed }) => [styles.play, pressed && styles.pressed]}>
+      <View style={styles.marker}>
+        {wasSaid ? (
+          <MaterialCommunityIcons name="play" size={styles.marker.width} color={noteColor} />
+        ) : (
+          <View style={[styles.dot, { backgroundColor: noteColor }]} />
+        )}
+      </View>
       <View style={styles.playText}>
         <ThemedText style={[styles.label, isRejected && { color: palette.textMuted }]}>
           {step.label}
@@ -30,7 +46,7 @@ export function NarrationPlayRow({ step }: NarrationPlayRowProps) {
           </ThemedText>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -48,10 +64,18 @@ function createStyles(sizeClass: SizeClass) {
       flexDirection: 'row',
       gap: 14,
     },
+    pressed: {
+      opacity: 0.7,
+    },
+    marker: {
+      width: scaleBySizeClass(20, sizeClass),
+      height: labelLineHeight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     dot: {
       width: dotSize,
       height: dotSize,
-      marginTop: (labelLineHeight - dotSize) / 2,
       borderRadius: dotSize / 2,
     },
     playText: {

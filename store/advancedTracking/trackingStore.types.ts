@@ -62,7 +62,7 @@ interface ImportAdvancedGameOptions {
 
 export interface NarratedPointRecord {
   steps: NarrationStep[];
-  /** Resolves once the game is on disk, so the caller can delete the recording. */
+  /** Resolves once the game is on disk, so the recording need not be read again. */
   saved: Promise<void>;
 }
 

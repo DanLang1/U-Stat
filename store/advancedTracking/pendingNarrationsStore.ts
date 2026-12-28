@@ -42,6 +42,8 @@ export interface PendingNarration {
 export interface ReadNarration {
   id: string;
   pointId: string;
+  /** Kept so the user can listen to it while checking the plays. */
+  audioFileName: string;
   steps: NarrationStep[];
 }
 
@@ -65,6 +67,7 @@ interface PendingNarrationsState {
   deletePendingNarration: (id: string) => void;
   holdPlay: (id: string, intent: HeldPlayIntent) => void;
   undoHeldPlay: (id: string) => void;
+  /** Deletes their recordings too. */
   clearReadNarrations: () => void;
 }
 
@@ -87,6 +90,9 @@ function deleteAudio(audioFileName: string) {
     reportError('narration-audio-delete', error);
   }
 }
+
+const deleteRecordings = (narrations: ReadNarration[]) =>
+  narrations.forEach(({ audioFileName }) => deleteAudio(audioFileName));
 
 export const usePendingNarrationsStore = create<PendingNarrationsState>()(
   immer(
@@ -177,16 +183,20 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               return;
             }
 
-            set((state) => {
-              state.reading = { phase: 'saving' };
-              state.readNarrations = [
-                ...state.readNarrations.filter((narration) => countPlaysToCheck(narration) > 0),
-                { id, pointId, steps: record.steps },
-              ];
+            const { readNarrations } = get();
+            const clearNarrations = readNarrations.filter(
+              (narration) => countPlaysToCheck(narration) === 0,
+            );
+            set({
+              reading: { phase: 'saving' },
+              readNarrations: [
+                ...readNarrations.filter((narration) => !clearNarrations.includes(narration)),
+                { id, pointId, audioFileName, steps: record.steps },
+              ],
             });
+            deleteRecordings(clearNarrations);
             try {
               await record.saved;
-              deleteAudio(audioFileName);
             } catch (error) {
               // The plays are in the live game, and its next change saves them again.
               reportError('narration-save', error);
@@ -205,13 +215,16 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           undoHeldPlay: (id) => setHeldPlay(id, undefined),
 
           clearReadNarrations: () => {
+            const { readNarrations } = get();
             set({ readNarrations: [] });
+            deleteRecordings(readNarrations);
           },
         };
       },
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
+        version: 1,
         partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
           deviceId,
           pendingNarrations,

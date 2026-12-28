@@ -119,7 +119,7 @@ function withStorageChangesSince260(
   expectedStorage[TEAM_STORAGE_KEY] = expectedTeamEntry;
   expectedStorage[PENDING_NARRATIONS_STORAGE_KEY] = {
     state: { deviceId: expect.any(String), pendingNarrations: [], readNarrations: [] },
-    version: 0,
+    version: 1,
   };
 
   return expectedStorage;

@@ -254,6 +254,17 @@ describe('narrating a game', () => {
     expect(screen.queryByTestId('narration-possession')).not.toBeOnTheScreen();
   });
 
+  it('opens the current game at its latest plays', async () => {
+    await renderScreen(<TrackerScreen />);
+
+    await user.press(screen.getByRole('button', { name: 'Plays' }));
+
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/live-stats/advanced-timeline/[gameId]',
+      params: { gameId: useAdvancedTrackingStore.getState().currentGameId, startAt: 'latest' },
+    });
+  });
+
   it('switches to tapping and back without changing the game', async () => {
     const game = useAdvancedTrackingStore.getState().currentGame;
     await renderScreen(<TrackerScreen />);

@@ -45,7 +45,7 @@ export default function AdvancedGameTimelineScreen({
 }: {
   routeScope: StatsRouteScope;
 }) {
-  const { gameId } = useLocalSearchParams<{ gameId?: string }>();
+  const { gameId, startAt } = useLocalSearchParams<{ gameId?: string; startAt?: 'latest' }>();
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
@@ -175,6 +175,7 @@ export default function AdvancedGameTimelineScreen({
         <AdvancedEventTimeline
           points={timelinePoints}
           gameStatus={game.status}
+          startsAtLatestPoint={startAt === 'latest'}
           focusSideId={focusSideId}
           oppSideId={oppSideId}
           sideLabels={sideLabels}

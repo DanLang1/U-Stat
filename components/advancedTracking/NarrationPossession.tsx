@@ -23,6 +23,7 @@ import { planTimeout } from '@/lib/advancedTracking/trackerCommands';
 import type { TrackerSessionView } from '@/lib/advancedTracking/trackerSessionView';
 import { getFocusAndOpponentSides } from '@/lib/advancedTracking/trackingUtils';
 import type { Participant, TrackedPoint } from '@/lib/advancedTracking/types';
+import { ADVANCED_TIMELINE_PATHNAME } from '@/lib/statsRouteScope';
 import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 
 interface NarrationPossessionProps {
@@ -106,9 +107,21 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
           />
           <NarrationSideButton
             testID="narration-change-line"
-            label="Change line"
+            label="Line"
+            accessibilityLabel="Change line"
             disabled={!isIdle || !commands.changeLine}
             onPress={() => setShowLineChangeMenu(true)}
+          />
+          <NarrationSideButton
+            testID="narration-plays"
+            label="Plays"
+            disabled={!isIdle}
+            onPress={() =>
+              router.push({
+                pathname: ADVANCED_TIMELINE_PATHNAME.live,
+                params: { gameId: game.id, startAt: 'latest' },
+              })
+            }
           />
         </View>
         <NarrationMainButton

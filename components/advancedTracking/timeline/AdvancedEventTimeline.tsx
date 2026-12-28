@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import AdvancedTimelinePointCard from '@/components/advancedTracking/timeline/AdvancedTimelinePointCard';
@@ -18,6 +18,7 @@ import { Fonts } from '@/theme/theme';
 interface AdvancedEventTimelineProps {
   points: AdvancedTimelinePoint[];
   gameStatus: GameStatus;
+  startsAtLatestPoint?: boolean;
   focusSideId: string;
   oppSideId: string;
   sideLabels: Record<string, string>;
@@ -33,6 +34,7 @@ interface AdvancedEventTimelineProps {
 export default function AdvancedEventTimeline({
   points,
   gameStatus,
+  startsAtLatestPoint = false,
   focusSideId,
   oppSideId,
   sideLabels,
@@ -47,6 +49,15 @@ export default function AdvancedEventTimeline({
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const shouldScrollToLatest = useRef(startsAtLatestPoint);
+
+  // Correcting a play also changes the content's height, which must not move the user.
+  const scrollToLatestOnce = () => {
+    if (!shouldScrollToLatest.current) return;
+    shouldScrollToLatest.current = false;
+    scrollViewRef.current?.scrollToEnd({ animated: false });
+  };
 
   const lastPoint = points.at(-1);
   const finalScores = lastPoint?.scoreAfter ?? { [focusSideId]: 0, [oppSideId]: 0 };
@@ -67,7 +78,11 @@ export default function AdvancedEventTimeline({
         </ThemedText>
       </View>
 
-      <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollViewRef}
+        onContentSizeChange={scrollToLatestOnce}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}>
         {points.map((point) => (
           <Fragment key={point.pointId}>
             <AdvancedTimelinePointCard

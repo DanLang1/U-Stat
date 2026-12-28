@@ -88,3 +88,12 @@ tags:
     id: 'narration-undo'
 - assertVisible:
     id: 'defense-opp-turn'
+
+# Plays opens the current game's timeline.
+- tapOn:
+    id: 'defense-opp-turn'
+- tapOn:
+    id: 'narration-plays'
+- extendedWaitUntil:
+    visible: 'GAME TIMELINE'
+    timeout: 5000

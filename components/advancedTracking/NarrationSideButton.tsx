@@ -8,6 +8,8 @@ import { Fonts } from '@/theme/theme';
 interface NarrationSideButtonProps {
   testID: string;
   label: string;
+  /** For a label too short to make sense on its own. */
+  accessibilityLabel?: string;
   disabled: boolean;
   onPress: () => void;
 }
@@ -15,6 +17,7 @@ interface NarrationSideButtonProps {
 export function NarrationSideButton({
   testID,
   label,
+  accessibilityLabel = label,
   disabled,
   onPress,
 }: NarrationSideButtonProps) {
@@ -26,6 +29,7 @@ export function NarrationSideButton({
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

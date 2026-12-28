@@ -60,11 +60,6 @@ type Recording struct {
 	ContentType string
 }
 
-type Line struct {
-	AtSeconds float64 `json:"atSeconds"`
-	Text      string  `json:"text"`
-}
-
 type Event struct {
 	Side       Side    `json:"side"`
 	Result     string  `json:"result"`
@@ -78,11 +73,11 @@ type Event struct {
 }
 
 type Transcriber interface {
-	Transcribe(ctx context.Context, recording Recording, players []string) ([]Line, error)
+	Transcribe(ctx context.Context, recording Recording, players []string) ([]Word, error)
 }
 
 type PlayReader interface {
-	ReadPlays(ctx context.Context, lines []Line, lineup Lineup) ([]Event, error)
+	ReadPlays(ctx context.Context, phrases []Phrase, lineup Lineup) ([]Event, error)
 }
 
 type Store interface {
@@ -137,21 +132,22 @@ func (s *Service) Narrate(
 	}
 
 	startedAt := time.Now()
-	lines, err := s.transcriber.Transcribe(ctx, recording, lineup.Players)
+	words, err := s.transcriber.Transcribe(ctx, recording, lineup.Players)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSpeech, err)
 	}
 	transcribedAt := time.Now()
 
+	phrases := splitIntoPhrases(words)
 	events := []Event{}
-	if len(lines) > 0 {
-		events, err = s.reader.ReadPlays(ctx, lines, lineup)
+	if len(phrases) > 0 {
+		events, err = s.reader.ReadPlays(ctx, phrases, lineup)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrReading, err)
 		}
 	}
 	s.log.Info("narration read",
-		"audio_bytes", len(recording.Audio), "lines", len(lines), "events", len(events),
+		"audio_bytes", len(recording.Audio), "phrases", len(phrases), "events", len(events),
 		"speech_ms", transcribedAt.Sub(startedAt).Milliseconds(),
 		"reading_ms", time.Since(transcribedAt).Milliseconds(),
 	)

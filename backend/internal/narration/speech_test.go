@@ -4,7 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -22,18 +22,18 @@ func TestMacTranscriberSendsTheRecordingAndNames(t *testing.T) {
 		if players := r.FormValue("players"); players != `["Ann","Zoë"]` {
 			t.Errorf("players = %s", players)
 		}
-		_, _ = io.WriteString(w, `{"lines":[{"atSeconds":1.5,"text":"Ann to Beth"}]}`)
+		_, _ = io.WriteString(w, `{"words":[{"atSeconds":1.5,"text":"Ann"},{"atSeconds":1.9,"text":"scores"}]}`)
 	}))
 	defer speechServer.Close()
 
-	lines, err := NewMacTranscriber(speechServer.URL).Transcribe(
+	words, err := NewMacTranscriber(speechServer.URL).Transcribe(
 		t.Context(), Recording{Audio: []byte("sound"), ContentType: "audio/mp4"}, []string{"Ann", "Zoë"},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(lines, heardLines) {
-		t.Fatalf("lines = %+v", lines)
+	if want := []Word{{1.5, "Ann"}, {1.9, "scores"}}; !slices.Equal(words, want) {
+		t.Fatalf("words = %+v", words)
 	}
 }
 

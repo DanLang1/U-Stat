@@ -27,7 +27,7 @@ func readPlaysFrom(t *testing.T, stopReason, answer string, lineup Lineup) ([]Ev
 	defer claude.Close()
 
 	reader := NewClaudeReader("test-key", option.WithBaseURL(claude.URL))
-	events, err := reader.ReadPlays(t.Context(), heardLines, lineup)
+	events, err := reader.ReadPlays(t.Context(), heardPhrases, lineup)
 	return events, requestBody, err
 }
 
@@ -85,7 +85,7 @@ func TestReadPlaysKeepsTheAPIsErrorTextOut(t *testing.T) {
 	}))
 	defer claude.Close()
 
-	_, err := NewClaudeReader("test-key", option.WithBaseURL(claude.URL)).ReadPlays(t.Context(), heardLines, testLineup)
+	_, err := NewClaudeReader("test-key", option.WithBaseURL(claude.URL)).ReadPlays(t.Context(), heardPhrases, testLineup)
 
 	if err == nil || strings.Contains(err.Error(), "Ann") || !strings.Contains(err.Error(), "400") {
 		t.Fatalf("err = %v, want the status without the API's text", err)

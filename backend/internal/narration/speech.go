@@ -23,7 +23,7 @@ func NewMacTranscriber(baseURL string) *MacTranscriber {
 
 func (t *MacTranscriber) Transcribe(
 	ctx context.Context, recording Recording, players []string,
-) ([]Line, error) {
+) ([]Word, error) {
 	body, contentType, err := buildTranscribeForm(recording, players)
 	if err != nil {
 		return nil, err
@@ -44,13 +44,13 @@ func (t *MacTranscriber) Transcribe(
 	}
 
 	var transcript struct {
-		Lines []Line `json:"lines"`
+		Words []Word `json:"words"`
 	}
 	limited := http.MaxBytesReader(nil, response.Body, maxTranscriptBytes)
 	if err := json.NewDecoder(limited).Decode(&transcript); err != nil {
 		return nil, fmt.Errorf("decode transcript: %w", err)
 	}
-	return transcript.Lines, nil
+	return transcript.Words, nil
 }
 
 func buildTranscribeForm(recording Recording, players []string) (*bytes.Buffer, string, error) {

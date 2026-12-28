@@ -28,12 +28,12 @@ func (f *fakeStore) CountNarration(_ context.Context, deviceID string) error {
 }
 
 type fakeTranscriber struct {
-	lines []Line
+	words []Word
 	err   error
 }
 
-func (f fakeTranscriber) Transcribe(context.Context, Recording, []string) ([]Line, error) {
-	return f.lines, f.err
+func (f fakeTranscriber) Transcribe(context.Context, Recording, []string) ([]Word, error) {
+	return f.words, f.err
 }
 
 type fakeReader struct {
@@ -41,14 +41,15 @@ type fakeReader struct {
 	err    error
 }
 
-func (f fakeReader) ReadPlays(context.Context, []Line, Lineup) ([]Event, error) {
+func (f fakeReader) ReadPlays(context.Context, []Phrase, Lineup) ([]Event, error) {
 	return f.events, f.err
 }
 
 var (
-	testLimits = Limits{PerDevice: 2, Total: 10}
-	testLineup = Lineup{StartingSide: SideUs, Players: []string{"Ann", "Beth"}}
-	heardLines = []Line{{AtSeconds: 1.5, Text: "Ann to Beth"}}
+	testLimits   = Limits{PerDevice: 2, Total: 10}
+	testLineup   = Lineup{StartingSide: SideUs, Players: []string{"Ann", "Beth"}}
+	heardWords   = []Word{{AtSeconds: 1.5, Text: "Ann"}, {AtSeconds: 1.9, Text: "scores"}}
+	heardPhrases = []Phrase{{AtSeconds: 1.5, Text: "Ann to Beth"}}
 )
 
 func narrate(t *testing.T, store *fakeStore, transcriber Transcriber, reader PlayReader, lineup Lineup) ([]Event, error) {
@@ -61,7 +62,7 @@ func TestNarrateReturnsPlaysAndCountsTheRecording(t *testing.T) {
 	store := &fakeStore{}
 	want := []Event{{Side: SideUs, Result: "complete", Thrower: new("Ann"), Receiver: new("Beth")}}
 
-	got, err := narrate(t, store, fakeTranscriber{lines: heardLines}, fakeReader{events: want}, testLineup)
+	got, err := narrate(t, store, fakeTranscriber{words: heardWords}, fakeReader{events: want}, testLineup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestNarrateRefusesPastTheLimits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeStore{usage: tc.usage}
-			_, err := narrate(t, store, fakeTranscriber{lines: heardLines}, fakeReader{}, testLineup)
+			_, err := narrate(t, store, fakeTranscriber{words: heardWords}, fakeReader{}, testLineup)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -112,7 +113,7 @@ func TestNarrateNamesTheStepThatFailed(t *testing.T) {
 		want        error
 	}{
 		"speech":  {fakeTranscriber{err: down}, fakeReader{}, ErrSpeech},
-		"reading": {fakeTranscriber{lines: heardLines}, fakeReader{err: down}, ErrReading},
+		"reading": {fakeTranscriber{words: heardWords}, fakeReader{err: down}, ErrReading},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := narrate(t, &fakeStore{}, tc.transcriber, tc.reader, testLineup)
@@ -135,7 +136,7 @@ func TestNarrateRejectsAnInvalidLineup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &fakeStore{}
-			_, err := narrate(t, store, fakeTranscriber{lines: heardLines}, fakeReader{}, lineup)
+			_, err := narrate(t, store, fakeTranscriber{words: heardWords}, fakeReader{}, lineup)
 			if !errors.Is(err, ErrInvalidLineup) {
 				t.Fatalf("err = %v, want ErrInvalidLineup", err)
 			}

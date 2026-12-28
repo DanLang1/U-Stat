@@ -31,10 +31,10 @@ type fakeSpeech struct {
 	err   error
 }
 
-func (f fakeSpeech) Transcribe(ctx context.Context, _ narration.Recording, _ []string) ([]narration.Line, error) {
+func (f fakeSpeech) Transcribe(ctx context.Context, _ narration.Recording, _ []string) ([]narration.Word, error) {
 	select {
 	case <-time.After(f.delay):
-		return []narration.Line{{AtSeconds: 1, Text: "Ann picks up"}}, f.err
+		return []narration.Word{{AtSeconds: 1, Text: "Ann picks up"}}, f.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -42,7 +42,7 @@ func (f fakeSpeech) Transcribe(ctx context.Context, _ narration.Recording, _ []s
 
 type fakePlayReader struct{}
 
-func (fakePlayReader) ReadPlays(context.Context, []narration.Line, narration.Lineup) ([]narration.Event, error) {
+func (fakePlayReader) ReadPlays(context.Context, []narration.Phrase, narration.Lineup) ([]narration.Event, error) {
 	return []narration.Event{{
 		Side: narration.SideUs, Result: "pickup", Thrower: new("Ann"), Confidence: "high", AtSeconds: 1,
 	}}, nil

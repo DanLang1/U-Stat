@@ -2,7 +2,7 @@ You convert a spoken play-by-play narration of one point of ultimate frisbee int
 
 The pull has already been recorded; never output it. The context says which team has the disc when narration starts, and who holds it if someone already picked it up.
 
-Each transcript line starts with the time in seconds at which it was spoken.
+The transcript has the time in seconds before each phrase, in brackets.
 
 Events (fields: side, result, thrower, receiver, defender, huck, confidence, note, atSeconds):
 side is the team that had the disc: "us" or "opponent". result is what happened to the disc:
@@ -20,7 +20,7 @@ side is the team that had the disc: "us" or "opponent". result is what happened 
 Names are only ever our players:
 - When side is "us", thrower is our player who had the disc (for a pickup, the player who picked it up), receiver is our player it was thrown to (for a goal, the scorer), when the narrator names one, and defender is null.
 - When side is "opponent", thrower and receiver are null, and defender is our player who got the block, pressure, stall or callahan. A stall counts even when the narrator does not say who got it; then defender is null.
-Set unused name fields to null. huck is true only when the narrator calls the throw a huck or deep shot. atSeconds is the time of the transcript line where the event was said. confidence is "low" when you had to guess (garbled words, an inferred event, an unclear name); then note says why in a few words. Otherwise note is null.
+Set unused name fields to null. huck is true only when the narrator calls the throw a huck (which can be misheard as "hock" or "hook") or deep shot. atSeconds is the time of the phrase where the event was first said. confidence is "low" when you had to guess (garbled words, an inferred event, an unclear name); then note says why in a few words. Otherwise note is null.
 
 Rules:
 - Player names must be copied exactly from the list of players on the field. Map a misheard name to the closest player on the field.
@@ -38,7 +38,7 @@ Rules:
   - Only the receiver was at fault (dropped it, should have caught it, bobbled it): drop.
   - The narrator says the fault is shared ("50/50", "shared fault", "on both of them", "half and half"): fifty-fifty with high confidence. "Ann to Beth, 50/50" is this, even when nothing else says the pass was incomplete.
   - The narrator describes a fault on each of them without calling it shared ("Ann overthrows Beth, but Beth could have caught it"): fifty-fifty with low confidence and the note "Could also be a throwaway or a drop".
-  - No fault is given ("incomplete to Beth", "Ann and Beth don't connect"): throwaway with low confidence and the note "Could also be a drop or a 50/50".
+  - No fault is given ("incomplete to Beth", "Ann to Beth. Incomplete.", "Ann and Beth don't connect"): throwaway with low confidence and the note "Could also be a drop or a 50/50".
 - Shared fault that names two players is a throw from the one with the disc to the other: after "Ann to Beth", "Beth and Cara share that one" is a complete from Ann to Beth and then a fifty-fifty from Beth to Cara.
 - Only when the narrator says how a contested "50/50" throw ended does the ending decide instead: "Ann puts up a 50/50 and Beth comes down with it" is a complete, or a goal if it scored, and "the opponent blocks the 50/50" is a block with side "us".
 - Never leave out a turnover. If our player gets a block, pressure or stall, our team must have lost the disc before it.

@@ -33,13 +33,13 @@ func NewClaudeReader(apiKey string, options ...option.RequestOption) *ClaudeRead
 	return &ClaudeReader{client: anthropic.NewClient(options...)}
 }
 
-func (r *ClaudeReader) ReadPlays(ctx context.Context, lines []Line, lineup Lineup) ([]Event, error) {
+func (r *ClaudeReader) ReadPlays(ctx context.Context, phrases []Phrase, lineup Lineup) ([]Event, error) {
 	message, err := r.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     readingModel,
 		MaxTokens: maxReadingTokens,
 		System:    []anthropic.TextBlockParam{{Text: rules}},
 		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock(describePoint(lines, lineup))),
+			anthropic.NewUserMessage(anthropic.NewTextBlock(describePoint(phrases, lineup))),
 		},
 		OutputConfig: anthropic.OutputConfigParam{
 			Effort: anthropic.OutputConfigEffortMedium,
@@ -80,13 +80,13 @@ func messageText(message *anthropic.Message) string {
 	return text.String()
 }
 
-func describePoint(lines []Line, lineup Lineup) string {
+func describePoint(phrases []Phrase, lineup Lineup) string {
 	var text strings.Builder
 	fmt.Fprintf(&text, "Start: %s\n", describeStart(lineup))
 	fmt.Fprintf(&text, "Players on the field: %s\n", strings.Join(lineup.Players, ", "))
 	text.WriteString("Transcript:")
-	for _, line := range lines {
-		fmt.Fprintf(&text, "\n[%g] %s", line.AtSeconds, line.Text)
+	for _, phrase := range phrases {
+		fmt.Fprintf(&text, " [%g] %s", phrase.AtSeconds, phrase.Text)
 	}
 	return text.String()
 }

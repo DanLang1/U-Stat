@@ -52,6 +52,7 @@ export default function AdvancedGameTimelineScreen({
   const { data: rawGame, isLoading } = useAdvancedGame(gameId);
   const {
     correctTouch,
+    addMissedPass,
     correctTurnover,
     updatePointNote: updateSavedPointNote,
   } = useTrackedSavedAdvancedGamesStore();
@@ -61,6 +62,7 @@ export default function AdvancedGameTimelineScreen({
   });
   const {
     correctCurrentTouch,
+    addCurrentMissedPass,
     correctCurrentTurnover,
     updatePointNote: updateCurrentPointNote,
   } = useTrackedAdvancedTrackingStore();
@@ -219,6 +221,7 @@ export default function AdvancedGameTimelineScreen({
 
       {editingTouch != null && (
         <AdvancedTouchCorrectionModal
+          game={game}
           context={editingTouch.context}
           initialTouchId={editingTouch.initialTouchId}
           onClose={() => setEditingTouch(null)}
@@ -229,6 +232,13 @@ export default function AdvancedGameTimelineScreen({
               return;
             }
             await correctTouch(game.id, input);
+          }}
+          onAddMissedPass={async (input) => {
+            if (isCurrentInProgressGame) {
+              await addCurrentMissedPass(input);
+              return;
+            }
+            await addMissedPass(game.id, input);
           }}
         />
       )}

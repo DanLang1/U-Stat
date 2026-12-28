@@ -13,10 +13,15 @@ import {
   type AdvancedStandaloneCorrectionContext,
   type AdvancedTouchCorrectionLocator,
   type AdvancedTouchCorrectionSegment,
+  type AdvancedTouchLocator,
   type AdvancedTouchOccurrence,
 } from '@/lib/advancedTracking/advancedTouchCorrectionUtils';
+import {
+  type AddMissedPassInput,
+  getMissedPassCatchers,
+} from '@/lib/advancedTracking/missedPassUtils';
 import { getParticipantNameFromRef } from '@/lib/advancedTracking/participantUtils';
-import type { Participant } from '@/lib/advancedTracking/types';
+import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 import { reportError } from '@/lib/sentry';
 import { Fonts } from '@/theme/theme';
 
@@ -25,10 +30,12 @@ type AdvancedTouchEditorContext =
   | AdvancedStandaloneCorrectionContext;
 
 interface AdvancedTouchCorrectionModalProps {
+  game: AdvancedTrackedGame;
   context: AdvancedTouchEditorContext;
   initialTouchId?: string;
   onClose: () => void;
   onSave: (locator: AdvancedTouchCorrectionLocator, participantId: string) => void | Promise<void>;
+  onAddMissedPass: (input: AddMissedPassInput) => Promise<void>;
 }
 
 function getTouchParticipants(segment: AdvancedTouchCorrectionSegment): Participant[] {
@@ -41,11 +48,33 @@ function getTouchParticipants(segment: AdvancedTouchCorrectionSegment): Particip
   return [...participants.values()];
 }
 
+interface PickerOptions {
+  currentParticipantId: string | null;
+  eligibleParticipants: Participant[];
+}
+
+function getPickerOptions(
+  game: AdvancedTrackedGame,
+  context: AdvancedTouchEditorContext,
+  selectedTouch: AdvancedTouchOccurrence | undefined,
+  isAddingPass: boolean,
+): PickerOptions {
+  if (context.kind !== 'touch-segment') return context;
+  if (selectedTouch == null) return { currentParticipantId: null, eligibleParticipants: [] };
+  if (!isAddingPass) return selectedTouch;
+  return {
+    currentParticipantId: null,
+    eligibleParticipants: getMissedPassCatchers(game, context, selectedTouch),
+  };
+}
+
 export function AdvancedTouchCorrectionModal({
+  game,
   context,
   initialTouchId,
   onClose,
   onSave,
+  onAddMissedPass,
 }: AdvancedTouchCorrectionModalProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
@@ -58,12 +87,15 @@ export function AdvancedTouchCorrectionModal({
   const selectedTouch = isSegment
     ? context.touches.find((touch) => touch.touchId === selectedTouchId)
     : undefined;
-  const currentParticipantId = isSegment
-    ? (selectedTouch?.currentParticipantId ?? null)
-    : context.currentParticipantId;
-  const eligibleParticipants = isSegment
-    ? (selectedTouch?.eligibleParticipants ?? [])
-    : context.eligibleParticipants;
+  /** The selected touch then threw the missed pass, and the picker asks who caught it. */
+  const [isAddingPass, setIsAddingPass] = useState(false);
+
+  const { currentParticipantId, eligibleParticipants } = getPickerOptions(
+    game,
+    context,
+    selectedTouch,
+    isAddingPass,
+  );
   const [selectedParticipantId, setSelectedParticipantId] = useState<string | null>(
     isSegment ? (initialTouch?.currentParticipantId ?? null) : context.currentParticipantId,
   );
@@ -95,8 +127,16 @@ export function AdvancedTouchCorrectionModal({
     ) {
       return;
     }
+    setIsAddingPass(false);
     setSelectedTouchId(touch.touchId);
     setSelectedParticipantId(touch.currentParticipantId);
+    setSaveError(false);
+  };
+
+  const handleAddPassAfter = (touch: AdvancedTouchOccurrence) => {
+    setIsAddingPass(true);
+    setSelectedTouchId(touch.touchId);
+    setSelectedParticipantId(null);
     setSaveError(false);
   };
 
@@ -105,15 +145,7 @@ export function AdvancedTouchCorrectionModal({
     setSaveError(false);
   };
 
-  const getCorrectionLocator = (): AdvancedTouchCorrectionLocator => {
-    if (!isSegment) {
-      return {
-        pointId: context.point.id,
-        possessionId: context.possession.id,
-        actionId: context.action.id,
-        kind: context.kind,
-      };
-    }
+  const getTouchLocator = (): AdvancedTouchLocator => {
     if (selectedTouchId == null) {
       throw new Error('A touch-segment correction needs a selected touch');
     }
@@ -124,15 +156,27 @@ export function AdvancedTouchCorrectionModal({
     };
   };
 
+  const getCorrectionLocator = (): AdvancedTouchCorrectionLocator => {
+    if (isSegment) return getTouchLocator();
+    return {
+      pointId: context.point.id,
+      possessionId: context.possession.id,
+      actionId: context.action.id,
+      kind: context.kind,
+    };
+  };
+
   const handleSave = async () => {
     if (!canSave || selectedParticipantId == null) return;
-
-    const locator = getCorrectionLocator();
 
     setIsSaving(true);
     setSaveError(false);
     try {
-      await onSave(locator, selectedParticipantId);
+      if (isAddingPass) {
+        await onAddMissedPass({ ...getTouchLocator(), participantId: selectedParticipantId });
+      } else {
+        await onSave(getCorrectionLocator(), selectedParticipantId);
+      }
       onClose();
     } catch (error) {
       reportError('advanced-touch-correction-save', error);
@@ -150,6 +194,9 @@ export function AdvancedTouchCorrectionModal({
   } else {
     currentName = getParticipantNameFromRef(context.currentRef, context.eligibleParticipants);
   }
+  const pickerTitle = isAddingPass
+    ? `Who caught it after ${currentName}?`
+    : `ORIGINAL: ${currentName ?? 'Unknown'}`;
 
   return (
     <Modal
@@ -190,20 +237,22 @@ export function AdvancedTouchCorrectionModal({
               <AdvancedTouchCorrectionTouchSequence
                 touches={context.touches}
                 participants={allTouchParticipants}
-                selectedTouchId={selectedTouchId}
+                selectedTouchId={isAddingPass ? null : selectedTouchId}
+                addingAfterTouchId={isAddingPass ? selectedTouchId : null}
                 selectedParticipant={selectedParticipant}
                 isSaving={isSaving}
                 onSelectTouch={handleTouchSelect}
+                onAddPassAfter={handleAddPassAfter}
               />
             )}
 
             {isSegment && selectedTouch == null ? (
               <ThemedText style={[styles.prompt, { color: palette.textMuted }]}>
-                Select the touch you want to correct.
+                Tap a name to change it, or + to add a missed pass.
               </ThemedText>
             ) : (
               <AdvancedTouchCorrectionParticipantPicker
-                originalName={currentName ?? 'Unknown'}
+                title={pickerTitle}
                 participants={sortedParticipants}
                 originalParticipantId={currentParticipantId}
                 selectedParticipantId={selectedParticipantId}
@@ -214,7 +263,7 @@ export function AdvancedTouchCorrectionModal({
 
             {saveError && (
               <ThemedText style={[styles.errorText, { color: palette.danger }]}>
-                Could not save the participant correction. Try again.
+                Could not save the change. Try again.
               </ThemedText>
             )}
           </ScrollView>

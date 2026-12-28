@@ -222,7 +222,7 @@ describe('advanced analytics routes', () => {
     await user.press(screen.getByTestId('advanced-timeline-chain-pass-1'));
     await user.press(screen.getByTestId('advanced-timeline-action-pass-1'));
 
-    expect(screen.getByText('Select the touch you want to correct.')).toBeVisible();
+    expect(screen.getByText('Tap a name to change it, or + to add a missed pass.')).toBeVisible();
     const middleTouch = screen.getByTestId('advanced-touch-pass-receiver:pass-1');
     expect(screen.queryByText('PREVIEW')).toBeNull();
     await user.press(middleTouch);
@@ -480,11 +480,33 @@ describe('advanced analytics routes', () => {
 
     await renderScreen(<LiveAdvancedGameTimelineScreen />);
     await user.press(screen.getByRole('button', { name: 'Edit pass chain participants' }));
-    await user.press(screen.getByRole('button', { name: /Blair/ }));
+    await user.press(screen.getByRole('button', { name: 'Select touch 2, Blair' }));
     await user.press(screen.getByTestId('player-chip-Dana'));
     await user.press(screen.getByTestId('advanced-touch-save'));
 
     expect(await screen.findByText('Alex -> Dana -> Casey')).toBeVisible();
+  });
+
+  it('adds a missed pass, which hands the goal to its catcher', async () => {
+    const user = userEvent.setup();
+    const game = arrangeAdvancedPickupGame();
+    const { recordCaptureIntent } = useAdvancedTrackingStore.getState();
+    recordCaptureIntent({ kind: 'pass', receiver: participantRef('blair') });
+    recordCaptureIntent({ kind: 'goal', scorer: participantRef('casey') });
+    cacheCurrentAdvancedGame();
+    setMockSearchParams({ gameId: game.id });
+
+    await renderScreen(<LiveAdvancedGameTimelineScreen />);
+    await user.press(screen.getByRole('button', { name: 'Edit Blair + Casey · Goal' }));
+    await user.press(screen.getByRole('button', { name: 'Add a missed pass after Casey' }));
+    expect(screen.getByText('Who caught it after Casey?')).toBeVisible();
+    expect(screen.queryByTestId('player-chip-Casey')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('player-chip-Dana'));
+    expect(screen.getByTestId('added-catcher')).toHaveTextContent('Dana');
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    expect(await screen.findByText('Casey + Dana · Goal')).toBeVisible();
+    expect(screen.getByText('Alex -> Blair -> Casey')).toBeVisible();
   });
 
   it('loads and edits the live timeline note even when the cached note is stale', async () => {

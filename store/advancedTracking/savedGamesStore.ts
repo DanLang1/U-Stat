@@ -16,6 +16,7 @@ import {
 } from '@/lib/advancedTracking/advancedTurnoverCorrectionUtils';
 import { withAdvancedPointNote } from '@/lib/advancedTracking/gameNoteUtils';
 import { migrateAdvancedTrackedGame } from '@/lib/advancedTracking/migrations';
+import { addMissedPass, type AddMissedPassInput } from '@/lib/advancedTracking/missedPassUtils';
 import type { AdvancedGameHistorySnapshot } from '@/lib/advancedTracking/persistenceTypes';
 import {
   deleteAdvancedGameRecord,
@@ -28,6 +29,7 @@ import {
 import type { AdvancedGameSummary } from '@/lib/advancedTracking/summary';
 import { compareAdvancedGameSummaries } from '@/lib/advancedTracking/summary';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
+import { generateId } from '@/lib/utils';
 import { createTrackedStoreHook } from '@/store/createTrackedStoreHook';
 
 type SavedAdvancedGamesState = {
@@ -44,6 +46,7 @@ type SavedAdvancedGamesState = {
   ) => Promise<AdvancedGameSummary>;
   saveLiveSnapshot: (snapshot: AdvancedGameHistorySnapshot) => Promise<AdvancedGameSummary>;
   correctTouch: (gameId: string, input: CorrectAdvancedTouchInput) => Promise<AdvancedTrackedGame>;
+  addMissedPass: (gameId: string, input: AddMissedPassInput) => Promise<AdvancedTrackedGame>;
   correctTurnover: (
     gameId: string,
     input: CorrectAdvancedTurnoverInput,
@@ -184,6 +187,17 @@ export const useSavedAdvancedGamesStore = create<SavedAdvancedGamesState>()(
       }
 
       const correctedGame = correctAdvancedTouch(game, input);
+      await get().saveGame(correctedGame);
+      return correctedGame;
+    },
+
+    addMissedPass: async (gameId, input) => {
+      const game = await get().loadGame(gameId);
+      if (game == null) {
+        throw new Error(`Advanced game "${gameId}" was not found.`);
+      }
+
+      const correctedGame = addMissedPass(game, input, generateId()).game;
       await get().saveGame(correctedGame);
       return correctedGame;
     },

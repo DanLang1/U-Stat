@@ -118,6 +118,21 @@ export function assertValidUndoStack(
 }
 
 /**
+ * Adds the entry of a play put in front of `nextActionId`, so undo still goes back play by play. A
+ * play whose own undo entry is gone cannot be undone, and neither can one before it.
+ */
+export function insertUndoEntryBefore(
+  undoStack: AdvancedTrackingUndoEntry[],
+  nextActionId: string,
+  entry: ActionUndoEntry,
+): void {
+  const nextIndex = undoStack.findIndex(
+    (candidate) => candidate.kind === 'action' && candidate.actionId === nextActionId,
+  );
+  if (nextIndex !== -1) undoStack.splice(nextIndex, 0, entry);
+}
+
+/**
  * When `action` turned the disc over, drops the possessions that followed it. `possession` must be
  * one of `point.possessions` (callers pass a resolved target).
  */

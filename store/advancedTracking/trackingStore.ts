@@ -32,6 +32,7 @@ import {
   getDefaultHalftimeTimerState,
 } from '@/lib/advancedTracking/halftimeTimerUtils';
 import { applyInjurySubs, applyInjurySubUpdate } from '@/lib/advancedTracking/injurySubUtils';
+import { addMissedPass } from '@/lib/advancedTracking/missedPassUtils';
 import {
   applyNarratedPoint,
   type NarrationStep,
@@ -84,6 +85,7 @@ import { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import {
   applyUndo,
   assertUndoTargets,
+  insertUndoEntryBefore,
   assertValidUndoStack,
 } from '@/lib/advancedTracking/undoOperations';
 import { reportError, reportHydrationError } from '@/lib/sentry';
@@ -425,6 +427,21 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
               throw new Error('Only an in-progress game can be corrected through the live store.');
             }
             state.currentGame = correctAdvancedTouch(liveGame, input);
+          });
+
+          await persistCurrentLiveGame();
+        },
+
+        addCurrentMissedPass: async (input) => {
+          const passId = generateId();
+          set((state) => {
+            const liveGame = getCurrentGame(state);
+            if (liveGame.status !== 'in_progress') {
+              throw new Error('Only an in-progress game can be corrected through the live store.');
+            }
+            const { game, undoEntry, nextActionId } = addMissedPass(liveGame, input, passId);
+            state.currentGame = game;
+            insertUndoEntryBefore(state.undoStack, nextActionId, undoEntry);
           });
 
           await persistCurrentLiveGame();

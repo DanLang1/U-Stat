@@ -8,7 +8,7 @@ import type { Participant } from '@/lib/advancedTracking/types';
 import { Fonts } from '@/theme/theme';
 
 interface AdvancedTouchCorrectionParticipantPickerProps {
-  originalName: string;
+  title: string;
   participants: Participant[];
   originalParticipantId: string | null;
   selectedParticipantId: string | null;
@@ -17,7 +17,7 @@ interface AdvancedTouchCorrectionParticipantPickerProps {
 }
 
 export function AdvancedTouchCorrectionParticipantPicker({
-  originalName,
+  title,
   participants,
   originalParticipantId,
   selectedParticipantId,
@@ -30,9 +30,7 @@ export function AdvancedTouchCorrectionParticipantPicker({
 
   return (
     <View style={styles.section}>
-      <ThemedText style={[styles.originalLabel, { color: palette.accent }]}>
-        ORIGINAL: {originalName}
-      </ThemedText>
+      <ThemedText style={[styles.title, { color: palette.accent }]}>{title}</ThemedText>
       <View style={styles.playerGrid}>
         {participants.map((participant) => (
           <View key={participant.id} style={styles.playerChipWrapper}>
@@ -59,7 +57,7 @@ function createStyles(sizeClass: SizeClass) {
     section: {
       gap: 10,
     },
-    originalLabel: {
+    title: {
       fontSize: scaleBySizeClass(11, sizeClass),
       fontFamily: Fonts.bold,
     },

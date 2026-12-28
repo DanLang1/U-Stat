@@ -8,6 +8,7 @@ import type {
   RecordInjurySubsInput,
   UpdateInjurySubsInput,
 } from '@/lib/advancedTracking/injurySubUtils';
+import type { AddMissedPassInput } from '@/lib/advancedTracking/missedPassUtils';
 import type {
   NarratedPointInput,
   NarrationStep,
@@ -91,6 +92,7 @@ export interface AdvancedTrackingState {
   updateGameMetadata: (metadata: GameMetadata) => Promise<void>;
   updatePointNote: (input: UpdatePointNoteInput) => Promise<void>;
   correctCurrentTouch: (input: CorrectAdvancedTouchInput) => Promise<void>;
+  addCurrentMissedPass: (input: AddMissedPassInput) => Promise<void>;
   correctCurrentTurnover: (input: CorrectAdvancedTurnoverInput) => Promise<void>;
   correctCurrentGamePointActiveLines: (
     input: CorrectAdvancedPointActiveLinesInput,

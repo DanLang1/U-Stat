@@ -21,7 +21,7 @@ import {
 } from './types';
 
 /** A stable location for a correction in the persisted point/possession/action model. */
-interface AdvancedTouchLocator {
+export interface AdvancedTouchLocator {
   pointId: string;
   possessionId: string;
   touchId: string;
@@ -505,7 +505,7 @@ export function getCorrectableAdvancedTouchContexts(
   return contexts;
 }
 
-function findSegmentTouch(
+export function findSegmentTouch(
   game: AdvancedTrackedGame,
   locator: AdvancedTouchLocator,
 ): AdvancedTouchCorrectionContext {
@@ -618,11 +618,12 @@ function correctStandalone(
   );
 }
 
-function mapPossessionActions(
+/** `mapAction` can return several actions to put more in the possession. */
+export function mapPossessionActions(
   game: AdvancedTrackedGame,
   pointId: string,
   possessionId: string,
-  mapAction: (action: PossessionAction) => PossessionAction,
+  mapAction: (action: PossessionAction) => PossessionAction | PossessionAction[],
 ): AdvancedTrackedGame {
   const points = game.points.map((point) => {
     if (point.id !== pointId) return point;
@@ -632,7 +633,7 @@ function mapPossessionActions(
 
       return {
         ...possession,
-        actions: possession.actions.map(mapAction),
+        actions: possession.actions.flatMap(mapAction),
       };
     });
 

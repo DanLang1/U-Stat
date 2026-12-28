@@ -60,45 +60,36 @@ export function AdvancedTouchCorrectionTouchOption({
   });
 
   return (
-    <View style={styles.sequenceItem}>
-      {index > 0 && (
-        <MaterialCommunityIcons
-          name="arrow-right"
-          size={scaleBySizeClass(15, sizeClass)}
-          color={palette.textMuted}
-        />
-      )}
-      <Pressable
-        testID={`advanced-touch-${touch.touchId}`}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ selected: isSelected, disabled: !isEditable }}
-        disabled={!isEditable || isSaving}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.chip,
-          {
-            backgroundColor: isSelected ? palette.accentTintStrong : palette.overlay10,
-            borderColor: isSelected ? palette.accent : palette.overlay15,
-          },
-          !isEditable && styles.disabled,
-          pressed && styles.pressed,
-        ]}>
-        <View style={styles.chipContent}>
-          <ThemedText style={[styles.text, { color: isSelected ? palette.accent : palette.text }]}>
-            {displayedTouchLabel}
-          </ThemedText>
-          {isProposedReplacement && (
-            <MaterialCommunityIcons
-              name="swap-horizontal"
-              size={scaleBySizeClass(14, sizeClass)}
-              color={palette.accent}
-              accessible={false}
-            />
-          )}
-        </View>
-      </Pressable>
-    </View>
+    <Pressable
+      testID={`advanced-touch-${touch.touchId}`}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: isSelected, disabled: !isEditable }}
+      disabled={!isEditable || isSaving}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          backgroundColor: isSelected ? palette.accentTintStrong : palette.overlay10,
+          borderColor: isSelected ? palette.accent : palette.overlay15,
+        },
+        !isEditable && styles.disabled,
+        pressed && styles.pressed,
+      ]}>
+      <View style={styles.chipContent}>
+        <ThemedText style={[styles.text, { color: isSelected ? palette.accent : palette.text }]}>
+          {displayedTouchLabel}
+        </ThemedText>
+        {isProposedReplacement && (
+          <MaterialCommunityIcons
+            name="swap-horizontal"
+            size={scaleBySizeClass(14, sizeClass)}
+            color={palette.accent}
+            accessible={false}
+          />
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -133,11 +124,6 @@ function getTouchAccessibilityLabel({
 
 function createStyles(sizeClass: SizeClass) {
   return StyleSheet.create({
-    sequenceItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
     chip: {
       minHeight: 44,
       justifyContent: 'center',

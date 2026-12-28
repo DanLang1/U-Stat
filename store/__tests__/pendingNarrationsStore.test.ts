@@ -47,6 +47,7 @@ function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
     id,
     pointId,
     audioFileName,
+    waveform: [1],
     recordingStartedAt: Date.now(),
     activePlayers: ADVANCED_TEST_PARTICIPANTS,
     lineup: {

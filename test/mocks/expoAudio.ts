@@ -7,6 +7,7 @@ const statusListeners = new Set<(status: RecordingStatus) => void>();
 const recorder = {
   prepareToRecordAsync: jest.fn(async () => {}),
   record: jest.fn(),
+  getStatus: () => ({ metering: -20 }),
   stop: jest.fn(async () => {
     const finished: RecordingStatus = {
       id: 'recorder',
@@ -55,4 +56,6 @@ export const useAudioRecorder = () => recorder;
 export const useAudioPlayer = () => audioPlayer;
 export const useAudioPlayerStatus = () => ({
   playing: useSyncExternalStore(subscribeToPlaying, () => isPlaying),
+  currentTime: 0,
+  duration: 10,
 });

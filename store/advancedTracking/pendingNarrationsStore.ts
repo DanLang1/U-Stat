@@ -32,6 +32,8 @@ export interface PendingNarration {
   pointId: string;
   /** Its folder can move when the app updates, so no path is kept. */
   audioFileName: string;
+  /** Bar heights from 0 to 1. */
+  waveform: number[];
   recordingStartedAt: number;
   activePlayers: NarrationPlayer[];
   lineup: NarrationLineup;
@@ -44,6 +46,7 @@ export interface ReadNarration {
   pointId: string;
   /** Kept so the user can listen to it while checking the plays. */
   audioFileName: string;
+  waveform: number[];
   steps: NarrationStep[];
 }
 
@@ -128,7 +131,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           },
 
           readPendingNarration: async (id) => {
-            const { audioFileName, lineup, pointId, activePlayers, recordingStartedAt } =
+            const { audioFileName, waveform, lineup, pointId, activePlayers, recordingStartedAt } =
               getPendingNarration(id);
             set({ reading: { phase: 'reading' } });
 
@@ -191,7 +194,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               reading: { phase: 'saving' },
               readNarrations: [
                 ...readNarrations.filter((narration) => !clearNarrations.includes(narration)),
-                { id, pointId, audioFileName, steps: record.steps },
+                { id, pointId, audioFileName, waveform, steps: record.steps },
               ],
             });
             deleteRecordings(clearNarrations);
@@ -224,7 +227,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
-        version: 1,
+        version: 2,
         partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
           deviceId,
           pendingNarrations,

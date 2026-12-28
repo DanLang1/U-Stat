@@ -9,11 +9,13 @@ import { Fonts, Palette } from '@/theme/theme';
 
 interface NarrationPlayRowProps {
   step: NarrationStep;
+  /** Whether playback has reached it. */
+  isPlaying: boolean;
   /** Plays the recording from a moment in it. */
   onPlay: (seconds: number) => void;
 }
 
-export function NarrationPlayRow({ step, onPlay }: NarrationPlayRowProps) {
+export function NarrationPlayRow({ step, isPlaying, onPlay }: NarrationPlayRowProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
@@ -28,7 +30,11 @@ export function NarrationPlayRow({ step, onPlay }: NarrationPlayRowProps) {
       accessibilityHint={wasSaid ? 'Plays the recording from here' : undefined}
       disabled={!wasSaid}
       onPress={wasSaid ? () => onPlay(saidAtSeconds) : undefined}
-      style={({ pressed }) => [styles.play, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.play,
+        isPlaying && { backgroundColor: palette.accentTint },
+        pressed && styles.pressed,
+      ]}>
       <View style={styles.marker}>
         {wasSaid ? (
           <MaterialCommunityIcons name="play" size={styles.marker.width} color={noteColor} />
@@ -63,6 +69,10 @@ function createStyles(sizeClass: SizeClass) {
     play: {
       flexDirection: 'row',
       gap: 14,
+      marginHorizontal: -8,
+      paddingVertical: scaleBySizeClass(7, sizeClass),
+      paddingHorizontal: 8,
+      borderRadius: 10,
     },
     pressed: {
       opacity: 0.7,

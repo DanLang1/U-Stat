@@ -6,6 +6,7 @@ import { useNarrationRecorder } from '../useNarrationRecorder';
 const mockListeners = new Set<(status: RecordingStatus) => void>();
 const mockRecorder = {
   record: jest.fn(),
+  getStatus: () => ({ metering: -20 }),
   addListener: (_event: string, listener: (status: RecordingStatus) => void) => {
     mockListeners.add(listener);
     return { remove: () => mockListeners.delete(listener) };
@@ -40,8 +41,8 @@ describe('useNarrationRecorder', () => {
     const secondRecording = result.current.recordUntilStopped();
     sendStatus({ url: 'file:///second.m4a' });
 
-    await expect(firstRecording).resolves.toBe('file:///first.m4a');
-    await expect(secondRecording).resolves.toBe('file:///second.m4a');
+    await expect(firstRecording).resolves.toMatchObject({ uri: 'file:///first.m4a' });
+    await expect(secondRecording).resolves.toMatchObject({ uri: 'file:///second.m4a' });
     expect(mockListeners.size).toBe(0);
   });
 

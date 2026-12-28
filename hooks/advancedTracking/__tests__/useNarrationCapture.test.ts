@@ -1,6 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
 
-import { useNarrationRecorder } from '@/hooks/advancedTracking/useNarrationRecorder';
+import {
+  type NarrationRecording,
+  useNarrationRecorder,
+} from '@/hooks/advancedTracking/useNarrationRecorder';
 import { usePendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import {
   ADVANCED_TEST_PARTICIPANTS,
@@ -20,7 +23,7 @@ jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
     mockSaveNarrationAudio(fileName, recordingUri),
 }));
 
-const RECORDING_URI = 'file:///cache/Audio/recording.m4a';
+const RECORDING = { uri: 'file:///cache/Audio/recording.m4a', waveform: [0.2, 1] };
 
 async function arrangeCapture() {
   let finishRecording = () => {};
@@ -33,8 +36,8 @@ async function arrangeCapture() {
     prepare: async () => {},
     recordUntilStopped: jest.fn(
       () =>
-        new Promise<string>((resolve) => {
-          finishRecording = () => resolve(RECORDING_URI);
+        new Promise<NarrationRecording>((resolve) => {
+          finishRecording = () => resolve(RECORDING);
         }),
     ),
     stop: jest.fn(() => new Promise<void>(() => {})),
@@ -77,13 +80,14 @@ describe('useNarrationCapture', () => {
     const [narration] = usePendingNarrationsStore.getState().pendingNarrations;
     expect(narration).toMatchObject({
       pointId,
+      waveform: RECORDING.waveform,
       lineup: {
         startingSide: 'us',
         holder: null,
         players: ADVANCED_TEST_PARTICIPANTS.map((player) => player.name),
       },
     });
-    expect(mockSaveNarrationAudio).toHaveBeenCalledWith(narration.audioFileName, RECORDING_URI);
+    expect(mockSaveNarrationAudio).toHaveBeenCalledWith(narration.audioFileName, RECORDING.uri);
     expect(readPendingNarration).toHaveBeenCalledWith(narration.id);
   });
 

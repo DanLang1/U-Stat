@@ -47,7 +47,7 @@ export function useNarrationCapture({
   const recorder = useNarrationRecorder();
   const { addPendingNarration, readPendingNarration } = useTrackedPendingNarrationsStore();
 
-  const createNarration = (): PendingNarration => {
+  const createNarration = (): Omit<PendingNarration, 'waveform'> => {
     const { activeSideId, holderFor } = getLivePlayState(game);
     const holder = holderFor(game.focusSideId);
     const holderName =
@@ -83,12 +83,12 @@ export function useNarrationCapture({
     const narration = createNarration();
     const startedAt = narration.recordingStartedAt;
     setRecordingState({ phase: 'recording', startedAt });
-    const recordingUri = await recorder.recordUntilStopped();
+    const { uri, waveform } = await recorder.recordUntilStopped();
 
     // The time limit ends it without a tap.
     setRecordingState({ phase: 'stopping', startedAt });
-    await saveNarrationAudio(narration.audioFileName, recordingUri);
-    addPendingNarration(narration);
+    await saveNarrationAudio(narration.audioFileName, uri);
+    addPendingNarration({ ...narration, waveform });
     setRecordingState(IDLE);
     await readPendingNarration(narration.id);
   };

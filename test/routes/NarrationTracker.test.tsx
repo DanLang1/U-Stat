@@ -37,7 +37,13 @@ function heardEvent(event: Partial<NarratedEvent>): NarratedEvent {
 
 const PASS_THEN_THROWAWAY = [
   heardEvent({ thrower: 'Alex', receiver: 'Blair' }),
-  heardEvent({ result: 'throwaway', thrower: 'Blair', confidence: 'low', note: 'Could be Casey' }),
+  heardEvent({
+    result: 'throwaway',
+    thrower: 'Blair',
+    confidence: 'low',
+    note: 'Could be Casey',
+    atSeconds: 5,
+  }),
 ];
 
 const getPossessions = () =>
@@ -115,6 +121,8 @@ describe('narrating a game', () => {
     await user.press(screen.getByRole('button', { name: '1 to check' }));
     expect(screen.getByText('Alex → Blair')).toBeVisible();
     expect(screen.getByText('Could be Casey')).toBeVisible();
+    await user.press(screen.getByRole('button', { name: 'Play the part to check' }));
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(4.4);
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
   });
@@ -133,11 +141,11 @@ describe('narrating a game', () => {
 
     await user.press(screen.getByRole('button', { name: 'Play recording' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(0);
-    await user.press(screen.getByRole('button', { name: 'Stop' }));
+    await user.press(screen.getByRole('button', { name: 'Pause' }));
 
     await user.press(screen.getByText('Blair throwaway'));
-    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(6.5);
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(6.4);
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
   });
 
   it('never shows defense for a recording that ends in our goal', async () => {

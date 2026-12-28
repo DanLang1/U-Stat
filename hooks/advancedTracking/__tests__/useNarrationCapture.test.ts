@@ -88,12 +88,13 @@ async function arrangeNarratedPoint({
   await act(async () => {
     void result.current.toggleRecording();
   });
+  const stopRecording = result.current.toggleRecording;
   if (isStoppedByTimeLimit) {
     await act(async () => finishRecording());
   } else {
-    await act(() => result.current.toggleRecording());
+    await act(() => stopRecording());
   }
-  return { result, unmount, renderCapture, fetchMock, recordNarratedPoint };
+  return { result, unmount, renderCapture, fetchMock, recordNarratedPoint, stopRecording };
 }
 
 describe('useNarrationCapture', () => {
@@ -127,6 +128,14 @@ describe('useNarrationCapture', () => {
 
   it('reads a recording that the time limit stopped', async () => {
     const { result } = await arrangeNarratedPoint({ isStoppedByTimeLimit: true });
+
+    expect(result.current.phase).toBe('review');
+  });
+
+  it('ignores a Stop that comes after the time limit', async () => {
+    const { result, stopRecording } = await arrangeNarratedPoint({ isStoppedByTimeLimit: true });
+
+    await act(() => stopRecording());
 
     expect(result.current.phase).toBe('review');
   });
@@ -186,7 +195,7 @@ describe('useNarrationCapture', () => {
     const { result, unmount, renderCapture, fetchMock } = await arrangeNarratedPoint({
       isOffline: true,
     });
-    expect(result.current.phase).toBe('error');
+    expect(result.current.phase).toBe('pending');
     expect(result.current.errorMessage).toBe('No connection. Your recording is saved.');
     await unmount();
 
@@ -238,7 +247,8 @@ describe('useNarrationCapture', () => {
 
     await act(() => result.current.review?.save());
 
-    expect(result.current.phase).toBe('error');
+    expect(result.current.phase).toBe('pending');
+    expect(result.current.errorMessage).toBe("Couldn't save the plays. Your recording is saved.");
     expect(reportError).toHaveBeenCalledWith('narration-save', saveError);
     expect(mockAudioFiles.size).toBe(1);
     expect(usePendingNarrationsStore.getState().pendingNarrations).toHaveLength(1);

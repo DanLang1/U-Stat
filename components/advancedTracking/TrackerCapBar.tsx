@@ -13,15 +13,22 @@ import {
 } from '@/lib/advancedTracking/trackingDisplayHelpers';
 import { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { useTrackedSettingsStore } from '@/store/settingsStore';
-import { Fonts } from '@/theme/theme';
+import { Fonts, Palette } from '@/theme/theme';
 
 interface TrackerCapBarProps {
-  onMenuPress: () => void;
+  onMenuPress?: () => void;
   onHelpPress?: () => void;
   game: AdvancedTrackedGame;
+  /** Drops the accent and warning colors, which are hard to see on `recordingBg`. */
+  isOnRecordingBg?: boolean;
 }
 
-export const TrackerCapBar = ({ onMenuPress, onHelpPress, game }: TrackerCapBarProps) => {
+export const TrackerCapBar = ({
+  onMenuPress,
+  onHelpPress,
+  game,
+  isOnRecordingBg = false,
+}: TrackerCapBarProps) => {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const { activeGameClockPause } = getLivePlayState(game);
@@ -40,37 +47,43 @@ export const TrackerCapBar = ({ onMenuPress, onHelpPress, game }: TrackerCapBarP
   });
   const styles = createStyles(sizeClass);
   const capDisplayLabel = activeGameClockPause !== null ? 'CAP PAUSED' : capState?.capLabel;
-  const capFillColor = capState?.capIsWarning ? palette.danger : palette.accent;
-  const capTextColor = capState?.capIsWarning ? palette.danger : palette.textMuted;
+  const capColors = getCapColors(palette, {
+    isWarning: capState?.capIsWarning ?? false,
+    isOnRecordingBg,
+  });
 
   return (
     <View style={styles.container}>
-      <Pressable
-        testID="tracker-menu-button"
-        onPress={onMenuPress}
-        hitSlop={12}
-        style={styles.menuBtn}>
-        <MaterialCommunityIcons
-          name="menu"
-          size={scaleBySizeClass(28, sizeClass)}
-          color={palette.text}
-        />
-      </Pressable>
+      {onMenuPress && (
+        <Pressable
+          testID="tracker-menu-button"
+          onPress={onMenuPress}
+          hitSlop={12}
+          style={styles.menuBtn}>
+          <MaterialCommunityIcons
+            name="menu"
+            size={scaleBySizeClass(28, sizeClass)}
+            color={palette.text}
+          />
+        </Pressable>
+      )}
       {capState !== null && (
         <View style={styles.center} testID="tracker-cap-bar">
           <View style={styles.labelRow}>
-            <ThemedText style={[styles.label, { color: capTextColor }]} testID="tracker-cap-label">
+            <ThemedText
+              style={[styles.label, { color: capColors.text }]}
+              testID="tracker-cap-label">
               {capDisplayLabel}
             </ThemedText>
-            <ThemedText style={[styles.timeLeft, { color: capTextColor }]}>
+            <ThemedText style={[styles.timeLeft, { color: capColors.text }]}>
               {gameStartedAt !== null ? `${formatPointTime(capState.capTimeLeftMs)} left` : '—'}
             </ThemedText>
           </View>
-          <View style={[styles.barTrack, { backgroundColor: palette.overlay10 }]}>
+          <View style={[styles.barTrack, { backgroundColor: capColors.track }]}>
             <View
               style={[
                 styles.barFill,
-                { width: `${capState.capProgress * 100}%`, backgroundColor: capFillColor },
+                { width: `${capState.capProgress * 100}%`, backgroundColor: capColors.fill },
               ]}
             />
           </View>
@@ -95,9 +108,29 @@ export const TrackerCapBar = ({ onMenuPress, onHelpPress, game }: TrackerCapBarP
   );
 };
 
+function getCapColors(
+  palette: Palette,
+  { isWarning, isOnRecordingBg }: { isWarning: boolean; isOnRecordingBg: boolean },
+) {
+  if (isOnRecordingBg) {
+    return {
+      text: palette.textOnAccent,
+      fill: palette.textOnAccent,
+      track: palette.overlayDark40,
+    };
+  }
+  return {
+    text: isWarning ? palette.danger : palette.textMuted,
+    fill: isWarning ? palette.danger : palette.accent,
+    track: palette.overlay10,
+  };
+}
+
 function createStyles(sizeClass: SizeClass) {
   return StyleSheet.create({
     container: {
+      // Keeps what is below in place when the menu button is hidden.
+      minHeight: 40,
       flexDirection: 'row',
       alignItems: 'flex-start',
       paddingTop: 6,

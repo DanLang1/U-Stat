@@ -23,7 +23,7 @@ const slate = {
   800: '#1E293B',
   900: '#0F172A', // Deep Navy, the app's base color
 } as const;
-const blue = { 500: '#3B82F6', 600: '#2563EB' } as const;
+const blue = { 500: '#3B82F6', 600: '#2563EB', 700: '#1D4ED8' } as const;
 const emerald = { 500: '#10B981', 600: '#059669' } as const;
 const rose = { 500: '#F43F5E' } as const;
 const red = { 600: '#DC2626' } as const;
@@ -107,6 +107,8 @@ export type Palette = {
   timelineLineupChipBorder: string;
   /** The opponent's possession nodes in the advanced timeline. */
   opponentNode: string;
+  /** Fills the screen while the mic records, behind `textOnAccent`. */
+  recordingBg: string;
 
   // Overlays that contrast with the screen: white in dark, black in light.
   // The number is the opacity.
@@ -159,6 +161,7 @@ const sharedColors = {
   inputText: slate[900],
   shadow: black,
   chrome: slate[900],
+  recordingBg: blue[700],
 
   overlayDark40: alpha(black, 0.4),
   overlayDark60: alpha(black, 0.6),

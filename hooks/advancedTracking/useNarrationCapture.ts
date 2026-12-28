@@ -31,26 +31,27 @@ import {
 import { useTrackedSettingsStore } from '@/store/settingsStore';
 
 type NarrationState =
-  | { phase: 'idle' }
+  /** `errorMessage` says why the last attempt failed. */
+  | { phase: 'idle'; errorMessage: string | null }
   /** A second tap must not start it again. */
   | { phase: 'starting' }
-  | { phase: 'recording' }
+  | { phase: 'recording'; startedAt: number }
   /** A second tap must not stop it again. */
-  | { phase: 'stopping' }
+  | { phase: 'stopping'; startedAt: number }
   | { phase: 'processing' }
   | { phase: 'review'; events: NarratedEvent[]; narration: PendingNarration }
-  | { phase: 'saving' }
-  | { phase: 'error'; message: string };
+  | { phase: 'saving' };
+
+const IDLE: NarrationState = { phase: 'idle', errorMessage: null };
 
 /** `pending` is idle with a recording of this point still waiting to be read. */
-export type NarrationPhase = NarrationState['phase'] | 'pending';
+type NarrationPhase = NarrationState['phase'] | 'pending';
 
-export interface NarrationReview {
+interface NarrationReview {
   steps: NarrationStep[];
   removeEvent: (eventIndex: number) => void;
   setIncompletePassResult: (eventIndex: number, result: AdvancedTurnoverEditorResult) => void;
   save: () => Promise<void>;
-  discard: () => void;
   /** Leaves the review; the recording stays on the phone and can be sent again. */
   close: () => void;
 }
@@ -58,9 +59,10 @@ export interface NarrationReview {
 export interface NarrationCaptureControls {
   phase: NarrationPhase;
   errorMessage: string | null;
+  /** Null once the recording has stopped. */
+  recordingStartedAt: number | null;
   review: NarrationReview | null;
   toggleRecording: () => Promise<void>;
-  dismissError: () => void;
   retryPendingNarration: () => Promise<void>;
   deletePendingNarration: () => void;
 }
@@ -77,7 +79,7 @@ export function useNarrationCapture({
   activePlayers,
   recordNarratedPoint,
 }: UseNarrationCaptureInput): NarrationCaptureControls {
-  const [narrationState, setNarrationState] = useState<NarrationState>({ phase: 'idle' });
+  const [narrationState, setNarrationState] = useState<NarrationState>(IDLE);
   const recorder = useNarrationRecorder();
   const { advancedSoftCapAtMins, hardCapMins } = useTrackedSettingsStore();
   const { deviceId, pendingNarrations, addPendingNarration, removePendingNarration } =
@@ -91,12 +93,9 @@ export function useNarrationCapture({
   const phase =
     narrationState.phase === 'idle' && pendingNarration != null ? 'pending' : narrationState.phase;
 
-  const reportAndShowError = (area: string, error: unknown) => {
+  const reportAndShowError = (area: string, error: unknown, errorMessage: string) => {
     reportError(area, error);
-    setNarrationState({
-      phase: 'error',
-      message: error instanceof Error ? error.message : String(error),
-    });
+    setNarrationState({ phase: 'idle', errorMessage });
   };
 
   const sendNarration = async (narration: PendingNarration) => {
@@ -108,12 +107,12 @@ export function useNarrationCapture({
     } catch (error) {
       const { message, shouldReport } = getNarrationFailure(error);
       if (shouldReport) reportError('narration-reading', error);
-      setNarrationState({ phase: 'error', message });
+      setNarrationState({ phase: 'idle', errorMessage: message });
     }
   };
 
   const deleteRecording = (narration: PendingNarration) => {
-    setNarrationState({ phase: 'idle' });
+    setNarrationState(IDLE);
     removePendingNarration(narration.id);
     try {
       deleteNarrationAudio(narration.audioFileName);
@@ -148,13 +147,16 @@ export function useNarrationCapture({
   const recordAndSendNarration = async () => {
     setNarrationState({ phase: 'starting' });
     if (!(await recorder.requestPermission())) {
-      setNarrationState({ phase: 'error', message: 'Microphone access is needed to narrate.' });
+      setNarrationState({
+        phase: 'idle',
+        errorMessage: 'Allow microphone access in Settings to narrate.',
+      });
       return;
     }
     await recorder.prepare();
 
     const narration = createNarration();
-    setNarrationState({ phase: 'recording' });
+    setNarrationState({ phase: 'recording', startedAt: narration.recordingStartedAt });
     const recordingUri = await recorder.recordUntilStopped();
 
     setNarrationState({ phase: 'processing' });
@@ -166,13 +168,16 @@ export function useNarrationCapture({
   const toggleRecording = async () => {
     try {
       if (narrationState.phase === 'recording') {
-        setNarrationState({ phase: 'stopping' });
+        // The time limit can end the recording while the user is still being asked about leaving.
+        setNarrationState((current) =>
+          current.phase === 'recording' ? { ...current, phase: 'stopping' } : current,
+        );
         await recorder.stop();
       } else if (phase === 'idle') {
         await recordAndSendNarration();
       }
     } catch (error) {
-      reportAndShowError('narration-recording', error);
+      reportAndShowError('narration-recording', error, "Couldn't record. Try again.");
     }
   };
 
@@ -222,20 +227,25 @@ export function useNarrationCapture({
           await recordNarratedPoint(narratedPoint);
           deleteRecording(narration);
         } catch (error) {
-          reportAndShowError('narration-save', error);
+          reportAndShowError(
+            'narration-save',
+            error,
+            "Couldn't save the plays. Your recording is saved.",
+          );
         }
       },
-      discard: () => deleteRecording(narration),
-      close: () => setNarrationState({ phase: 'idle' }),
+      close: () => setNarrationState(IDLE),
     };
   }
 
+  const isRecording = narrationState.phase === 'recording' || narrationState.phase === 'stopping';
+
   return {
     phase,
-    errorMessage: narrationState.phase === 'error' ? narrationState.message : null,
+    errorMessage: narrationState.phase === 'idle' ? narrationState.errorMessage : null,
+    recordingStartedAt: isRecording ? narrationState.startedAt : null,
     review,
     toggleRecording,
-    dismissError: () => setNarrationState({ phase: 'idle' }),
     retryPendingNarration,
     deletePendingNarration,
   };

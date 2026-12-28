@@ -1,4 +1,5 @@
 import { resetSessionThemeModeForTests } from '@/context/ThemeContext';
+import { usePendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useGameStore } from '@/store/basic/gameStore';
@@ -22,6 +23,7 @@ const initialSavedAdvancedGamesState = useSavedAdvancedGamesStore.getInitialStat
 const initialTutorialState = useTutorialStore.getInitialState();
 const initialLinePresetsState = useLinePresetsStore.getInitialState();
 const initialNumberPickerState = useNumberPickerStore.getInitialState();
+const initialPendingNarrationsState = usePendingNarrationsStore.getInitialState();
 const initialPlayerStatsState = usePlayerStatsStore.getInitialState();
 const initialSettingsState = useSettingsStore.getInitialState();
 const initialTeamState = useTeamStore.getInitialState();
@@ -52,6 +54,7 @@ export function resetAllStores() {
   resetDashboardStores();
   useLinePresetsStore.setState(initialLinePresetsState, true);
   useNumberPickerStore.setState(initialNumberPickerState, true);
+  usePendingNarrationsStore.setState(initialPendingNarrationsState, true);
   usePlayerStatsStore.setState(initialPlayerStatsState, true);
   useSettingsStore.setState(initialSettingsState, true);
   useTeamStore.setState(initialTeamState, true);

@@ -58,6 +58,7 @@ jest.mock('expo-router', () => jest.requireActual('@/test/mocks/expoRouter'));
 jest.mock('expo-speech-recognition', () =>
   jest.requireActual('@/test/mocks/expoSpeechRecognition'),
 );
+jest.mock('expo-audio', () => jest.requireActual('@/test/mocks/expoAudio'));
 jest.mock('react-native-keyboard-controller', () =>
   jest.requireActual('react-native-keyboard-controller/jest'),
 );

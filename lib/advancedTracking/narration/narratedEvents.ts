@@ -52,7 +52,7 @@ export interface NarrationPlayer {
   name: string;
 }
 
-export type NarrationStepKind =
+type NarrationStepKind =
   | 'recorded'
   /** An event nobody narrated that the game needs before the next narrated one. */
   | 'added'

@@ -1,6 +1,7 @@
 import type { File } from 'expo-file-system';
 
 import { NETWORK_FAILURE_STATUS, requestUstatApiJson, UstatApiError } from '@/lib/api/ustatApi';
+import { NARRATION_READ_TIMEOUT_MS } from '@/lib/constants';
 
 import type { NarratedEvent } from './narratedEvents';
 
@@ -34,6 +35,8 @@ export async function requestNarratedEvents(
     method: 'POST',
     headers: buildDeviceHeaders(deviceId),
     body: form,
+    // Phones never give up on a stalled request, and the user cannot record until this one ends.
+    signal: AbortSignal.timeout(NARRATION_READ_TIMEOUT_MS),
   });
   return answer.events;
 }

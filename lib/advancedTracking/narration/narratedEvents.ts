@@ -1,9 +1,4 @@
 import {
-  ADVANCED_TURNOVER_EDITOR_RESULTS,
-  type AdvancedTurnoverEditorResult,
-  getAdvancedTurnoverEditorResultSpec,
-} from '@/lib/advancedTracking/advancedTurnoverCorrectionUtils';
-import {
   type CaptureIntent,
   type CaptureIntentRejection,
   planCaptureIntent,
@@ -27,10 +22,6 @@ import { assertNever } from '@/lib/utils';
 export const NARRATED_RESULTS = ['pickup', 'fifty-fifty', ...THROW_RESULTS] as const;
 
 type NarratedResult = (typeof NARRATED_RESULTS)[number];
-
-export const INCOMPLETE_PASS_RESULTS = ADVANCED_TURNOVER_EDITOR_RESULTS.filter(
-  (result) => getAdvancedTurnoverEditorResultSpec(result).creditedRole !== 'defender',
-);
 
 /** Names are our players. */
 export interface NarratedEvent {
@@ -59,17 +50,27 @@ type NarrationStepKind =
   | 'rejected';
 
 export interface NarrationStep {
-  eventIndex: number;
   kind: NarrationStepKind;
   label: string;
   /** Why the step needs a look; null when it was heard clearly and fits the game. */
   note: string | null;
-  /** Set on an incomplete pass between two different players, whose fault the user can change. */
-  incompletePassResult: AdvancedTurnoverEditorResult | null;
+}
+
+export type HeldPlayIntent = Extract<
+  CaptureIntent,
+  { kind: 'block' | 'anonymous-opponent-goal' | 'anonymous-opponent-turnover' }
+>;
+
+/** What the user tapped while the recording before it was still being read. */
+export interface HeldPlay {
+  intent: HeldPlayIntent;
+  tappedAt: number;
 }
 
 export interface NarratedPointInput {
   events: NarratedEvent[];
+  /** Goes into the game after the events. */
+  heldPlay: HeldPlay | null;
   /** The players on the field, by the names the server was given. */
   activePlayers: NarrationPlayer[];
   /** When the recording started (ms epoch); event times are offsets from it. */
@@ -104,8 +105,23 @@ function getThrowResult(result: NarratedResult): ThrowResult | null {
   return result === 'fifty-fifty' ? 'drop' : result;
 }
 
-function getIncompletePassResult(result: NarratedResult): AdvancedTurnoverEditorResult | null {
-  return INCOMPLETE_PASS_RESULTS.find((incompleteResult) => incompleteResult === result) ?? null;
+export function getHeldPlayLabel({ intent }: HeldPlay, players: NarrationPlayer[]): string {
+  switch (intent.kind) {
+    case 'anonymous-opponent-goal':
+      return 'Opponent goal';
+    case 'anonymous-opponent-turnover':
+      return 'Opponent turnover';
+    case 'block': {
+      const { defender } = intent;
+      const player =
+        defender?.refType === 'participant'
+          ? players.find(({ id }) => id === defender.participantId)
+          : null;
+      return `${player?.name ?? 'Unknown'} block`;
+    }
+    default:
+      return assertNever(intent, 'Unsupported held play');
+  }
 }
 
 interface NarratedPlay {
@@ -193,8 +209,8 @@ function planOpponentPlay(
 }
 
 /**
- * An event the game state does not allow is skipped and reported as `rejected`.
- * Run it on an Immer draft that is thrown away to preview the steps without saving.
+ * An event the game state does not allow is skipped and reported as `rejected`, and so is a held
+ * play, unless it repeats the last narrated one.
  */
 export function applyNarratedPoint(
   game: AdvancedTrackedGame,
@@ -245,17 +261,13 @@ export function applyNarratedPoint(
   const ourTeamHasDisc = () => getLivePlayState(game).activeSideId === game.focusSideId;
   const getHolder = () => getLivePlayState(game).holderFor(game.focusSideId);
 
-  input.events.forEach((event, eventIndex) => {
+  input.events.forEach((event) => {
     saidAt = Math.max(saidAt, input.recordingStartedAt + Math.round(event.atSeconds * 1000));
 
     const rejectPlay = (label: string, note: string) => {
-      steps.push({ eventIndex, kind: 'rejected', label, note, incompletePassResult: null });
+      steps.push({ kind: 'rejected', label, note });
     };
-    const recordPlay = (
-      label: string,
-      intent: CaptureIntent,
-      incompletePassResult: AdvancedTurnoverEditorResult | null = null,
-    ) => {
+    const recordPlay = (label: string, intent: CaptureIntent) => {
       const outcome = capture(intent);
       if (!outcome.ok) return rejectPlay(label, REJECTION_NOTES[outcome.reason]);
 
@@ -267,22 +279,14 @@ export function applyNarratedPoint(
       const isHuck = event.huck && canBeHuck;
       if (isHuck) markAsHuck(outcome.actionId);
       steps.push({
-        eventIndex,
         kind: 'recorded',
         label: isHuck ? `${label} (huck)` : label,
         note: event.confidence === 'low' ? (event.note ?? 'Not heard clearly') : null,
-        incompletePassResult,
       });
     };
     const addMissingPlay = (label: string, intent: CaptureIntent) => {
       if (!capture(intent).ok) return false;
-      steps.push({
-        eventIndex,
-        kind: 'added',
-        label,
-        note: 'Not narrated; added to fit the game',
-        incompletePassResult: null,
-      });
+      steps.push({ kind: 'added', label, note: 'Not narrated; added to fit the game' });
       return true;
     };
 
@@ -341,17 +345,31 @@ export function applyNarratedPoint(
       }
       const isDiscReady = result === 'pickup' ? ensureWeHaveDisc() : ensureHolderIs(thrower);
       if (!isDiscReady) return rejectPlay(play.label, REJECTION_NOTES['holder-required']);
-      const isBetweenTwoPlayers = receiver != null && !isThrowerTheReceiver;
-      recordPlay(
-        play.label,
-        play.intent,
-        isBetweenTwoPlayers ? getIncompletePassResult(result) : null,
-      );
+      recordPlay(play.label, play.intent);
     };
 
     if (event.side === 'us') replayOurPlay();
     else replayOpponentPlay();
   });
+
+  if (input.heldPlay != null) {
+    const { intent, tappedAt } = input.heldPlay;
+    saidAt = Math.max(saidAt, tappedAt);
+    // Checked first because the game reads a block while we have the disc as the opponent's.
+    const isOurDisc = ourTeamHasDisc() && !getLivePlayState(game).pointIsOver;
+    const outcome = isOurDisc
+      ? ({ ok: false, reason: 'possession-over' } as const)
+      : capture(intent);
+    const label = getHeldPlayLabel(input.heldPlay, input.activePlayers);
+    const wasAlsoNarrated = steps.at(-1)?.label === label;
+    if (!outcome.ok && !wasAlsoNarrated) {
+      steps.push({
+        kind: 'rejected',
+        label,
+        note: `You tapped this. ${REJECTION_NOTES[outcome.reason]}`,
+      });
+    }
+  }
 
   return { steps, undoEntries, isHalftimeBreakActive };
 }

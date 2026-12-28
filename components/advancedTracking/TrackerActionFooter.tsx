@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
+  FOOTER_PADDING,
   getFooterActionHeight,
   PICKUP_PROMPT_TEXT,
 } from '@/components/advancedTracking/bottomCard/constants';
@@ -18,10 +19,6 @@ import { VoiceStatCommandsControls } from '@/hooks/advancedTracking/useVoiceStat
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import { TrackerFooterMode } from '@/lib/advancedTracking/trackerSessionView';
 import { Fonts } from '@/theme/theme';
-
-const FOOTER_BOTTOM_PADDING = 20;
-const FOOTER_HORIZONTAL_PADDING = 12;
-const FOOTER_TOP_PADDING = 12;
 
 interface TrackerActionFooterProps {
   mode: TrackerFooterMode;
@@ -103,9 +100,9 @@ function createStyles(sizeClass: SizeClass, isCompactHeight: boolean) {
   return StyleSheet.create({
     container: {
       position: 'relative',
-      paddingHorizontal: FOOTER_HORIZONTAL_PADDING,
-      paddingTop: FOOTER_TOP_PADDING,
-      paddingBottom: scaleBySizeClass(FOOTER_BOTTOM_PADDING, sizeClass),
+      paddingHorizontal: FOOTER_PADDING.horizontal,
+      paddingTop: FOOTER_PADDING.top,
+      paddingBottom: scaleBySizeClass(FOOTER_PADDING.bottom, sizeClass),
     },
     // No `flex: 1` on the rows: in this auto-height container a zero flex basis lets Yoga size
     // the footer without the row, so the buttons overflow the screen instead of shrinking the grid.

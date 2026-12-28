@@ -41,6 +41,9 @@ export const MIN_PLAYED_AT_YEAR = 1968;
 
 export const MAX_NARRATION_SECONDS = 10 * 60;
 
+/** Long enough to upload and read the longest recording on a slow connection. */
+export const NARRATION_READ_TIMEOUT_MS = 2 * 60 * 1000;
+
 /** The most games, basic or advanced, one share link may hold. */
 export const MAX_SHARE_GAMES = 10;
 

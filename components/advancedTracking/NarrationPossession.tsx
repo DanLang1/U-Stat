@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { LandscapeUnsupported } from '@/components/advancedTracking/LandscapeUnsupported';
-import { NarrationHeader } from '@/components/advancedTracking/NarrationHeader';
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
 import { NarrationPlayerNames } from '@/components/advancedTracking/NarrationPlayerNames';
-import { NarrationPlays } from '@/components/advancedTracking/NarrationPlays';
+import { NarrationPointHeader } from '@/components/advancedTracking/NarrationPointHeader';
 import { NarrationRecording } from '@/components/advancedTracking/NarrationRecording';
+import { NarrationSavedStatus } from '@/components/advancedTracking/NarrationSavedStatus';
 import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
 import { TrackerCapBar } from '@/components/advancedTracking/TrackerCapBar';
 import { TrackerHomeMenu } from '@/components/advancedTracking/TrackerHomeMenu';
@@ -16,49 +16,41 @@ import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useAlert } from '@/components/ui/AlertProvider';
 import { useTheme } from '@/context/ThemeContext';
-import { useLiveRosterParticipants } from '@/hooks/advancedTracking/useLiveRosterParticipants';
 import { useNarrationCapture } from '@/hooks/advancedTracking/useNarrationCapture';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
-import { getActiveLineIds } from '@/lib/advancedTracking/lineup';
 import { getParticipantNameFromRef } from '@/lib/advancedTracking/participantUtils';
 import { planTimeout } from '@/lib/advancedTracking/trackerCommands';
 import type { TrackerSessionView } from '@/lib/advancedTracking/trackerSessionView';
-import { getSideScore } from '@/lib/advancedTracking/trackingUtils';
-import type { TrackedPoint } from '@/lib/advancedTracking/types';
+import { getFocusAndOpponentSides } from '@/lib/advancedTracking/trackingUtils';
+import type { Participant, TrackedPoint } from '@/lib/advancedTracking/types';
 import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 
 interface NarrationPossessionProps {
   session: TrackerSessionView;
   point: TrackedPoint;
+  activePlayers: Participant[];
 }
 
-export function NarrationPossession({ session, point }: NarrationPossessionProps) {
+export function NarrationPossession({ session, point, activePlayers }: NarrationPossessionProps) {
   const { palette } = useTheme();
   const { isLandscape, sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
   const { showAlert } = useAlert();
-  const { recordNarratedPoint, recordStoppage, undoLastOperation } =
-    useTrackedAdvancedTrackingStore();
+  const { recordStoppage, undoLastOperation } = useTrackedAdvancedTrackingStore();
   const [showHomeMenu, setShowHomeMenu] = useState(false);
   const [showLineChangeMenu, setShowLineChangeMenu] = useState(false);
 
   const { game, discHolderRef, commands } = session;
-  const participants = useLiveRosterParticipants(game.participants);
-  const activeIds = getActiveLineIds(point, game.focusSideId);
-  const activePlayers = participants.filter((participant) => activeIds.includes(participant.id));
-  const narration = useNarrationCapture({ game, activePlayers, recordNarratedPoint });
+  const narration = useNarrationCapture({ game, pointId: point.id, activePlayers });
 
-  const ourSide = game.sides.find((side) => side.id === game.focusSideId);
-  const opponentSide = game.sides.find((side) => side.id !== game.focusSideId);
-  if (ourSide == null || opponentSide == null) {
-    throw new Error(`Game ${game.id} must have two sides.`);
-  }
-  const score = `${getSideScore(game, ourSide.id)}\u2009–\u2009${getSideScore(game, opponentSide.id)}`;
+  const { focusSide, opponentSide } = getFocusAndOpponentSides(game);
   const discStatus =
     discHolderRef == null
       ? 'We have the disc'
-      : `${getParticipantNameFromRef(discHolderRef, participants)} has the disc`;
-  const sidesWithTimeout = [ourSide, opponentSide].filter((side) => planTimeout(game, side.id).ok);
+      : `${getParticipantNameFromRef(discHolderRef, activePlayers)} has the disc`;
+  const sidesWithTimeout = [focusSide, opponentSide].filter(
+    (side) => planTimeout(game, side.id).ok,
+  );
 
   const handleTimeout = () => {
     showAlert({
@@ -70,27 +62,11 @@ export function NarrationPossession({ session, point }: NarrationPossessionProps
     });
   };
 
-  const confirmDeleteRecording = () => {
-    showAlert({
-      title: 'Delete this recording?',
-      message: "Its plays won't be saved.",
-      buttons: [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete recording',
-          style: 'destructive',
-          onPress: narration.deletePendingNarration,
-        },
-      ],
-    });
-  };
-
   if (narration.recordingStartedAt != null) {
     return (
       <NarrationRecording
         game={game}
         players={activePlayers}
-        scoreLine={`${ourSide.label} ${score} ${opponentSide.label}`}
         startedAt={narration.recordingStartedAt}
         isStopping={narration.phase === 'stopping'}
         onStop={narration.toggleRecording}
@@ -102,88 +78,46 @@ export function NarrationPossession({ session, point }: NarrationPossessionProps
     return <LandscapeUnsupported />;
   }
 
-  if (narration.review != null) {
-    return (
-      <NarrationPlays
-        game={game}
-        steps={narration.review.steps}
-        onSave={narration.review.save}
-        onDelete={confirmDeleteRecording}
-      />
-    );
-  }
-
   const isIdle = narration.phase === 'idle';
-  const isPending = narration.phase === 'pending';
-  const isReading = narration.phase === 'processing';
-  const pendingMessage = isPending ? "Your last recording hasn't been read yet." : null;
-  const message = narration.errorMessage ?? pendingMessage;
 
   return (
     <ThemedView testID="narration-possession" style={styles.container}>
+      <NarrationSavedStatus game={game} />
       <TrackerCapBar game={game} onMenuPress={() => setShowHomeMenu(true)} />
-
-      <NarrationHeader
-        title={`Point ${game.points.length}`}
-        caption={discStatus}
-        figure={score}
-        figureCaption={`${ourSide.label} – ${opponentSide.label}`}
-        color={palette.text}
-        captionColor={palette.textMuted}
-      />
-
+      <NarrationPointHeader game={game} caption={discStatus} />
       <NarrationPlayerNames players={activePlayers} color={palette.text} />
 
       <View style={styles.footer}>
-        {message != null && <ThemedText style={styles.message}>{message}</ThemedText>}
-        {isPending ? (
-          <View style={styles.sideButtons}>
-            <NarrationSideButton
-              testID="narration-delete"
-              label="Delete recording"
-              disabled={false}
-              onPress={confirmDeleteRecording}
-            />
-          </View>
-        ) : (
-          <View style={styles.sideButtons}>
-            <NarrationSideButton
-              testID="narration-undo"
-              label="Undo"
-              disabled={!isIdle || !commands.undo}
-              onPress={undoLastOperation}
-            />
-            <NarrationSideButton
-              testID="narration-timeout"
-              label="Timeout"
-              disabled={!isIdle || sidesWithTimeout.length === 0}
-              onPress={handleTimeout}
-            />
-            <NarrationSideButton
-              testID="narration-change-line"
-              label="Change line"
-              disabled={!isIdle || !commands.changeLine}
-              onPress={() => setShowLineChangeMenu(true)}
-            />
-          </View>
+        {narration.errorMessage != null && (
+          <ThemedText style={styles.message}>{narration.errorMessage}</ThemedText>
         )}
-        {isPending ? (
-          <NarrationMainButton
-            testID="narration-read"
-            label="Read recording"
-            icon="refresh"
-            onPress={narration.retryPendingNarration}
+        <View style={styles.sideButtons}>
+          <NarrationSideButton
+            testID="narration-undo"
+            label="Undo"
+            disabled={!isIdle || !commands.undo}
+            onPress={undoLastOperation}
           />
-        ) : (
-          <NarrationMainButton
-            testID="narration-record"
-            label={isReading ? 'Reading your recording' : 'Record'}
-            icon="microphone"
-            isBusy={isReading}
-            disabled={!isIdle}
-            onPress={narration.toggleRecording}
+          <NarrationSideButton
+            testID="narration-timeout"
+            label="Timeout"
+            disabled={!isIdle || sidesWithTimeout.length === 0}
+            onPress={handleTimeout}
           />
-        )}
+          <NarrationSideButton
+            testID="narration-change-line"
+            label="Change line"
+            disabled={!isIdle || !commands.changeLine}
+            onPress={() => setShowLineChangeMenu(true)}
+          />
+        </View>
+        <NarrationMainButton
+          testID="narration-record"
+          label="Record"
+          icon="microphone"
+          disabled={!isIdle}
+          onPress={narration.toggleRecording}
+        />
       </View>
 
       <TrackerHomeMenu

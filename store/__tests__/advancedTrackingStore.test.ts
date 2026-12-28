@@ -1929,7 +1929,7 @@ describe('advancedTrackingStore', () => {
     });
   });
 
-  it('finishes recording a narrated point only once the game is saved', async () => {
+  it('reports whether the game with a narrated point was saved', async () => {
     createGame();
     useAdvancedTrackingStore.getState().recordPull({
       lines: homeLines,
@@ -1940,7 +1940,8 @@ describe('advancedTrackingStore', () => {
     const saveError = new Error('The disk is full');
     jest.mocked(upsertAdvancedLiveSnapshot).mockRejectedValueOnce(saveError);
 
-    const narratedPoint = useAdvancedTrackingStore.getState().recordNarratedPoint({
+    const { saved } = useAdvancedTrackingStore.getState().recordNarratedPoint({
+      heldPlay: null,
       events: [
         {
           side: 'us',
@@ -1961,7 +1962,7 @@ describe('advancedTrackingStore', () => {
       recordingStartedAt: Date.now(),
     });
 
-    await expect(narratedPoint).rejects.toThrow(saveError);
+    await expect(saved).rejects.toThrow(saveError);
     expect(getCurrentGame()?.points[0].possessions[0].actions.at(-1)).toMatchObject({
       kind: 'throw',
       result: 'complete',

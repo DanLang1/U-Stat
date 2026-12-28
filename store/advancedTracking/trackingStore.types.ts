@@ -8,7 +8,10 @@ import type {
   RecordInjurySubsInput,
   UpdateInjurySubsInput,
 } from '@/lib/advancedTracking/injurySubUtils';
-import type { NarratedPointInput } from '@/lib/advancedTracking/narration/narratedEvents';
+import type {
+  NarratedPointInput,
+  NarrationStep,
+} from '@/lib/advancedTracking/narration/narratedEvents';
 import type { AdvancedTrackingUndoEntry } from '@/lib/advancedTracking/persistenceTypes';
 import type {
   AdvancedGameEndReason,
@@ -57,6 +60,12 @@ interface ImportAdvancedGameOptions {
   keepLocalNotes: boolean;
 }
 
+export interface NarratedPointRecord {
+  steps: NarrationStep[];
+  /** Resolves once the game is on disk, so the caller can delete the recording. */
+  saved: Promise<void>;
+}
+
 export type { AdvancedTrackingUndoEntry } from '@/lib/advancedTracking/persistenceTypes';
 
 export interface AdvancedTrackingState {
@@ -95,8 +104,7 @@ export interface AdvancedTrackingState {
   recordPull: (input: RecordPullInput) => string;
   amendOpeningPullAsDropped: (receiver: PlayerRef) => void;
   recordCaptureIntent: (intent: CaptureIntent) => CaptureIntentResult;
-  /** Resolves once the game is saved, so the caller can delete the recording. */
-  recordNarratedPoint: (input: NarratedPointInput) => Promise<void>;
+  recordNarratedPoint: (input: NarratedPointInput) => NarratedPointRecord;
   setCurrentPossessionRedZone: (isRedZone: boolean) => void;
   updateThrowType: (input: UpdateThrowTypeInput) => void;
   recordStoppage: (input: RecordStoppageInput) => string;

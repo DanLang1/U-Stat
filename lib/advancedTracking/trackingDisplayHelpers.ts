@@ -3,8 +3,10 @@ import { hasItems } from '@/lib/utils';
 import { getActiveGameClockPause, getPostInjuryPickupState } from './livePlayState';
 import {
   isDroppedPull,
+  getFocusAndOpponentSides,
   getLastPlayAction,
   getPossessionEnd,
+  getSideScore,
   isDefenseScoringThrow,
   isPossessionLosingThrow,
   isTurnoverThrow,
@@ -250,6 +252,12 @@ export function getSideTimeoutState(game: AdvancedTrackedGame, sideId: string): 
     floaterEnabled,
     isSecondHalf,
   };
+}
+
+/** Our score first. */
+export function formatGameScore(game: AdvancedTrackedGame): string {
+  const { focusSide, opponentSide } = getFocusAndOpponentSides(game);
+  return `${getSideScore(game, focusSide.id)}\u2009–\u2009${getSideScore(game, opponentSide.id)}`;
 }
 
 export function formatPointTime(ms: number): string {

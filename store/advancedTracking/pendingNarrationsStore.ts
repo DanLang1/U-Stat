@@ -3,12 +3,30 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
-import type { NarrationPlayer } from '@/lib/advancedTracking/narration/narratedEvents';
-import type { NarrationLineup } from '@/lib/advancedTracking/narration/narrationRequest';
-import { reportHydrationError } from '@/lib/sentry';
+import type {
+  HeldPlay,
+  HeldPlayIntent,
+  NarratedEvent,
+  NarrationPlayer,
+  NarrationStep,
+} from '@/lib/advancedTracking/narration/narratedEvents';
+import {
+  deleteNarrationAudio,
+  getNarrationAudioFile,
+} from '@/lib/advancedTracking/narration/narrationAudioFile';
+import {
+  getNarrationFailure,
+  type NarrationLineup,
+  requestNarratedEvents,
+} from '@/lib/advancedTracking/narration/narrationRequest';
+import { getCurrentPoint } from '@/lib/advancedTracking/trackingUtils';
+import { reportError, reportHydrationError } from '@/lib/sentry';
 import { generateId } from '@/lib/utils';
+import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
+import type { NarratedPointRecord } from '@/store/advancedTracking/trackingStore.types';
 import { createTrackedStoreHook } from '@/store/createTrackedStoreHook';
 
+/** A recording whose plays are not in the game yet. */
 export interface PendingNarration {
   id: string;
   pointId: string;
@@ -17,43 +35,187 @@ export interface PendingNarration {
   recordingStartedAt: number;
   activePlayers: NarrationPlayer[];
   lineup: NarrationLineup;
+  heldPlay?: HeldPlay;
 }
+
+/** What was heard in a recording whose plays are in the game. */
+export interface ReadNarration {
+  id: string;
+  pointId: string;
+  steps: NarrationStep[];
+}
+
+type NarrationReading =
+  /** `errorMessage` says why the last attempt failed. */
+  | { phase: 'idle'; errorMessage: string | null }
+  | { phase: 'reading' }
+  /** The plays are in the live game, which is still being written to disk. */
+  | { phase: 'saving' };
 
 interface PendingNarrationsState {
   /** Random ID the API counts this device's daily recordings by. Reinstalling the app resets it. */
   deviceId: string;
   pendingNarrations: PendingNarration[];
+  readNarrations: ReadNarration[];
+  /** Not persisted, because a restart ends the request. */
+  reading: NarrationReading;
   addPendingNarration: (narration: PendingNarration) => void;
-  removePendingNarration: (id: string) => void;
+  /** Puts the plays in the game, then the held play. */
+  readPendingNarration: (id: string) => Promise<void>;
+  deletePendingNarration: (id: string) => void;
+  holdPlay: (id: string, intent: HeldPlayIntent) => void;
+  undoHeldPlay: (id: string) => void;
+  clearReadNarrations: () => void;
+}
+
+const IDLE: NarrationReading = { phase: 'idle', errorMessage: null };
+
+export const countPlaysToCheck = ({ steps }: ReadNarration) =>
+  steps.filter((step) => step.note != null).length;
+
+function findNarration(narrations: PendingNarration[], id: string): PendingNarration {
+  const narration = narrations.find((pending) => pending.id === id);
+  if (narration == null) throw new Error(`No pending narration "${id}".`);
+  return narration;
+}
+
+function deleteAudio(audioFileName: string) {
+  try {
+    deleteNarrationAudio(audioFileName);
+  } catch (error) {
+    // A leftover file is harmless.
+    reportError('narration-audio-delete', error);
+  }
 }
 
 export const usePendingNarrationsStore = create<PendingNarrationsState>()(
   immer(
     persist(
-      (set) => ({
-        deviceId: generateId(),
-        pendingNarrations: [],
+      (set, get) => {
+        const getPendingNarration = (id: string) => findNarration(get().pendingNarrations, id);
 
-        addPendingNarration: (narration) => {
+        const setHeldPlay = (id: string, heldPlay: HeldPlay | undefined) => {
           set((state) => {
-            state.pendingNarrations.push(narration);
+            findNarration(state.pendingNarrations, id).heldPlay = heldPlay;
           });
-        },
+        };
 
-        removePendingNarration: (id) => {
+        const removePendingNarration = (id: string) => {
           set((state) => {
             state.pendingNarrations = state.pendingNarrations.filter(
-              (narration) => narration.id !== id,
+              (pending) => pending.id !== id,
             );
+            state.reading = IDLE;
           });
-        },
-      }),
+        };
+
+        return {
+          deviceId: generateId(),
+          pendingNarrations: [],
+          readNarrations: [],
+          reading: IDLE,
+
+          addPendingNarration: (narration) => {
+            set((state) => {
+              state.pendingNarrations.push(narration);
+            });
+          },
+
+          readPendingNarration: async (id) => {
+            const { audioFileName, lineup, pointId, activePlayers, recordingStartedAt } =
+              getPendingNarration(id);
+            set({ reading: { phase: 'reading' } });
+
+            let events: NarratedEvent[];
+            try {
+              events = await requestNarratedEvents(
+                getNarrationAudioFile(audioFileName),
+                lineup,
+                get().deviceId,
+              );
+            } catch (error) {
+              const { message, shouldReport } = getNarrationFailure(error);
+              if (shouldReport) reportError('narration-reading', error);
+              set({ reading: { phase: 'idle', errorMessage: message } });
+              return;
+            }
+
+            if (events.length === 0) {
+              set({
+                reading: {
+                  phase: 'idle',
+                  errorMessage: 'No plays were heard. Your recording is saved.',
+                },
+              });
+              return;
+            }
+
+            // The user can leave for another game while the recording is being read.
+            const { currentGame, recordNarratedPoint } = useAdvancedTrackingStore.getState();
+            if (getCurrentPoint(currentGame)?.id !== pointId) {
+              set({ reading: IDLE });
+              return;
+            }
+
+            let record: NarratedPointRecord;
+            try {
+              const heldPlay = getPendingNarration(id).heldPlay ?? null;
+              record = recordNarratedPoint({
+                events,
+                heldPlay,
+                activePlayers,
+                recordingStartedAt,
+              });
+            } catch (error) {
+              reportError('narration-save', error);
+              set({
+                reading: {
+                  phase: 'idle',
+                  errorMessage: "Couldn't save the plays. Your recording is saved.",
+                },
+              });
+              return;
+            }
+
+            set((state) => {
+              state.reading = { phase: 'saving' };
+              state.readNarrations = [
+                ...state.readNarrations.filter((narration) => countPlaysToCheck(narration) > 0),
+                { id, pointId, steps: record.steps },
+              ];
+            });
+            try {
+              await record.saved;
+              deleteAudio(audioFileName);
+            } catch (error) {
+              // The plays are in the live game, and its next change saves them again.
+              reportError('narration-save', error);
+            }
+            removePendingNarration(id);
+          },
+
+          deletePendingNarration: (id) => {
+            const { audioFileName } = getPendingNarration(id);
+            removePendingNarration(id);
+            deleteAudio(audioFileName);
+          },
+
+          holdPlay: (id, intent) => setHeldPlay(id, { intent, tappedAt: Date.now() }),
+
+          undoHeldPlay: (id) => setHeldPlay(id, undefined),
+
+          clearReadNarrations: () => {
+            set({ readNarrations: [] });
+          },
+        };
+      },
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
-        partialize: (state) => ({
-          deviceId: state.deviceId,
-          pendingNarrations: state.pendingNarrations,
+        partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
+          deviceId,
+          pendingNarrations,
+          readNarrations,
         }),
         onRehydrateStorage: () => (_state, error) =>
           reportHydrationError('pending-narrations', error),

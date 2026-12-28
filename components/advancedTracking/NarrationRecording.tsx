@@ -10,13 +10,13 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAndroidBackPress } from '@/hooks/useAndroidBackPress';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import { useNow } from '@/hooks/useTimer';
-import { formatPointTime } from '@/lib/advancedTracking/trackingDisplayHelpers';
+import { formatGameScore, formatPointTime } from '@/lib/advancedTracking/trackingDisplayHelpers';
+import { getFocusAndOpponentSides } from '@/lib/advancedTracking/trackingUtils';
 import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 
 interface NarrationRecordingProps {
   game: AdvancedTrackedGame;
   players: Participant[];
-  scoreLine: string;
   startedAt: number;
   isStopping: boolean;
   onStop: () => void;
@@ -25,7 +25,6 @@ interface NarrationRecordingProps {
 export function NarrationRecording({
   game,
   players,
-  scoreLine,
   startedAt,
   isStopping,
   onStop,
@@ -35,6 +34,7 @@ export function NarrationRecording({
   const styles = createStyles(sizeClass);
   const { showAlert } = useAlert();
   const now = useNow(true);
+  const { focusSide, opponentSide } = getFocusAndOpponentSides(game);
 
   // Nobody touches the screen while narrating, and the mic goes quiet when the phone locks.
   useKeepAwake();
@@ -43,7 +43,7 @@ export function NarrationRecording({
   useAndroidBackPress(() => {
     showAlert({
       title: 'Still recording',
-      message: 'Stop to check the plays, or keep going.',
+      message: 'Stop to save the plays so far, or keep going.',
       buttons: [
         { text: 'Keep recording', style: 'cancel' },
         { text: 'Stop', onPress: onStop },
@@ -58,7 +58,7 @@ export function NarrationRecording({
       <TrackerCapBar game={game} isOnRecordingBg />
       <NarrationHeader
         title="Recording"
-        caption={scoreLine}
+        caption={`${focusSide.label} ${formatGameScore(game)} ${opponentSide.label}`}
         figure={formatPointTime(Math.max(0, now - startedAt))}
         color={palette.textOnAccent}
         captionColor={palette.textOnAccent}

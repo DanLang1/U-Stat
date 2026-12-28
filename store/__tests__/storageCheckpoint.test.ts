@@ -118,7 +118,7 @@ function withStorageChangesSince260(
   gameSessionEntry.state.captureMethod = 'tap';
   expectedStorage[TEAM_STORAGE_KEY] = expectedTeamEntry;
   expectedStorage[PENDING_NARRATIONS_STORAGE_KEY] = {
-    state: { deviceId: expect.any(String), pendingNarrations: [] },
+    state: { deviceId: expect.any(String), pendingNarrations: [], readNarrations: [] },
     version: 0,
   };
 

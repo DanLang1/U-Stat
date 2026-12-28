@@ -39,14 +39,28 @@ const PASS_THEN_THROWAWAY = [
   heardEvent({ result: 'throwaway', thrower: 'Blair', confidence: 'low', note: 'Could be Casey' }),
 ];
 
-const getRecordedActions = () =>
-  useAdvancedTrackingStore.getState().currentGame?.points[0].possessions[0].actions ?? [];
+const getPossessions = () =>
+  useAdvancedTrackingStore.getState().currentGame?.points[0].possessions ?? [];
+const getRecordedActions = () => getPossessions()[0].actions;
+
+/** Leaves the recording being read until the returned function answers with its plays. */
+function holdServerAnswer() {
+  let answer = (_response: Response) => {};
+  jest.spyOn(global, 'fetch').mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  return (events: NarratedEvent[]) => act(async () => answer(jsonResponse({ events })));
+}
 
 async function recordPossession() {
   await renderScreen(<TrackerScreen />);
   await user.press(screen.getByRole('button', { name: 'Record' }));
   await user.press(await screen.findByRole('button', { name: 'Stop' }));
 }
+
+const openDefense = async () => user.press(await screen.findByRole('button', { name: 'Defense' }));
 
 /** As on Android, a press goes to the handler added last. */
 function arrangeAndroidBackButton() {
@@ -87,30 +101,78 @@ describe('narrating a game', () => {
     expect(screen.getByText('We have the disc')).toBeVisible();
   });
 
-  it('saves the plays it heard and hands over to tapping when we lose the disc', async () => {
+  it('saves the plays it heard by itself and hands over to tapping when we lose the disc', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
     const actionsBefore = getRecordedActions();
 
     await recordPossession();
-    expect(await screen.findByText('Alex → Blair')).toBeVisible();
-    expect(screen.getByText('1 to check')).toBeVisible();
-    expect(screen.getByText('Could be Casey')).toBeVisible();
-    expect(getRecordedActions()).toBe(actionsBefore);
 
-    await user.press(screen.getByRole('button', { name: 'Save 2 plays' }));
-
-    expect(await screen.findByTestId('defense-opp-turn')).toBeVisible();
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+    expect(screen.getByTestId('defense-opp-turn')).toBeVisible();
     expect(getRecordedActions()).toHaveLength(actionsBefore.length + 2);
+
+    await user.press(screen.getByRole('button', { name: '1 to check' }));
+    expect(screen.getByText('Alex → Blair')).toBeVisible();
+    expect(screen.getByText('Could be Casey')).toBeVisible();
+    await user.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
   });
 
-  it('cannot save a recording whose plays do not fit the game', async () => {
-    const opponentGoal = heardEvent({ side: 'opponent', result: 'goal' });
-    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: [opponentGoal] }));
+  it('never shows defense for a recording that ends in our goal', async () => {
+    const answerRecording = holdServerAnswer();
 
     await recordPossession();
+    expect(await screen.findByText('Waiting for plays')).toBeVisible();
+    expect(screen.queryByTestId('defense-opp-turn')).not.toBeOnTheScreen();
 
-    expect(await screen.findByText(/^Won't be saved\./)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save 0 plays' })).toBeDisabled();
+    await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
+
+    expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
+    expect(screen.getByText('1 play saved')).toBeVisible();
+  });
+
+  it('takes a defense tap while the recording is still being read', async () => {
+    const answerRecording = holdServerAnswer();
+
+    await recordPossession();
+    await openDefense();
+    expect(screen.getByText('Reading your recording')).toBeVisible();
+    await user.press(screen.getByTestId('defense-opp-turn'));
+    expect(screen.getByText('Opponent turnover')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Reading your recording' })).toBeDisabled();
+
+    await answerRecording(PASS_THEN_THROWAWAY);
+
+    expect(await screen.findByRole('button', { name: 'Record' })).toBeEnabled();
+    expect(screen.getByText('We have the disc')).toBeVisible();
+    expect(getPossessions()).toHaveLength(2);
+  });
+
+  it('can undo the defense tap before the recording is read', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await openDefense();
+    await user.press(screen.getByTestId('defense-opp-goal'));
+
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByTestId('defense-opp-goal')).toBeVisible();
+    await answerRecording(PASS_THEN_THROWAWAY);
+
+    expect(await screen.findByTestId('tracker-last-action-card')).toBeVisible();
+    expect(getPossessions()).toHaveLength(1);
+  });
+
+  it('says which tap did not fit when the recording never lost the disc', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await openDefense();
+    await user.press(screen.getByTestId('defense-opp-turn'));
+
+    await answerRecording([heardEvent({ thrower: 'Alex', receiver: 'Blair' })]);
+
+    expect(await screen.findByText('Blair has the disc')).toBeVisible();
+    await user.press(screen.getByRole('button', { name: '1 to check' }));
+    expect(screen.getByText(/^Not saved. You tapped this\./)).toBeVisible();
   });
 
   it('reads a recording again after the upload fails', async () => {
@@ -121,23 +183,28 @@ describe('narrating a game', () => {
 
     await recordPossession();
     expect(await screen.findByText('No connection. Your recording is saved.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Record' })).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Read recording' }));
 
-    expect(await screen.findByText('Alex → Blair')).toBeVisible();
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
   });
 
   it('deletes a recording only after the user confirms', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Failed to connect'));
     const actionsBefore = getRecordedActions();
     await recordPossession();
+    const openOptions = async () =>
+      user.press(
+        await screen.findByRole('button', { name: 'No connection. Your recording is saved.' }),
+      );
 
-    await user.press(await screen.findByRole('button', { name: 'Delete recording' }));
+    await openOptions();
+    await user.press(screen.getByText('Delete recording'));
     await user.press(screen.getByText('Cancel'));
-    expect(screen.getByText('Alex → Blair')).toBeVisible();
+    expect(screen.getByTestId('narration-waiting')).toBeVisible();
 
-    await user.press(screen.getByRole('button', { name: 'Delete recording' }));
-    await user.press(screen.getAllByText('Delete recording').at(-1)!);
+    await openOptions();
+    await user.press(screen.getByText('Delete recording'));
+    await user.press(screen.getByText('Delete recording'));
 
     expect(screen.getByRole('button', { name: 'Record' })).toBeEnabled();
     expect(getRecordedActions()).toBe(actionsBefore);
@@ -155,7 +222,7 @@ describe('narrating a game', () => {
 
     await pressBack();
     await user.press(screen.getAllByText('Stop').at(-1)!);
-    expect(await screen.findByText('Alex → Blair')).toBeVisible();
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
     expect(router.dismissTo).not.toHaveBeenCalled();
 
     await pressBack();

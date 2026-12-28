@@ -13,7 +13,7 @@ import {
 
 import {
   applyNarratedPoint,
-  INCOMPLETE_PASS_RESULTS,
+  type HeldPlay,
   NARRATED_RESULTS,
   type NarratedEvent,
   type NarrationStep,
@@ -35,7 +35,11 @@ function heard(event: Partial<NarratedEvent> & Pick<NarratedEvent, 'result'>): N
   };
 }
 
-function narrate(game: AdvancedTrackedGame, events: NarratedEvent[]) {
+function narrate(
+  game: AdvancedTrackedGame,
+  events: NarratedEvent[],
+  heldPlay: HeldPlay | null = null,
+) {
   let nextId = 0;
   let steps: NarrationStep[] = [];
   const narratedGame = produce(game, (draft) => {
@@ -43,6 +47,7 @@ function narrate(game: AdvancedTrackedGame, events: NarratedEvent[]) {
       draft,
       {
         events,
+        heldPlay,
         activePlayers: ADVANCED_TEST_PARTICIPANTS,
         recordingStartedAt: RECORDING_STARTED_AT,
       },
@@ -149,7 +154,6 @@ describe('applyNarratedPoint', () => {
     expect(steps.at(-1)).toMatchObject({
       kind: 'recorded',
       label: 'Alex throwaway to Blair',
-      incompletePassResult: 'throwaway',
     });
     expect(possessions[0].actions.at(-1)).toMatchObject({
       result: 'throwaway',
@@ -218,7 +222,7 @@ describe('applyNarratedPoint', () => {
       ]);
 
     const drop = incompleteToHolder('drop');
-    expect(drop.steps.at(-1)).toMatchObject({ kind: 'recorded', incompletePassResult: null });
+    expect(drop.steps.at(-1)).toMatchObject({ kind: 'recorded' });
     expect(drop.possessions[0].actions.at(-1)).toMatchObject({
       result: 'drop',
       thrower: participantRef('alex'),
@@ -352,13 +356,76 @@ describe('applyNarratedPoint', () => {
 
     expect(steps).toEqual([
       {
-        eventIndex: 0,
         kind: 'recorded',
         label: 'Alex picks up',
         note: 'garbled name',
-        incompletePassResult: null,
       },
     ]);
+  });
+});
+
+describe('a play tapped before the recording was read', () => {
+  const blockByCasey: HeldPlay = {
+    intent: { kind: 'block', defender: participantRef('casey') },
+    tappedAt: RECORDING_STARTED_AT + 20_000,
+  };
+
+  it('goes into the game after the narrated plays', () => {
+    const { steps, possessions } = narrate(
+      arrangeReceivedPull(),
+      [
+        heard({ result: 'pickup', thrower: 'Alex' }),
+        heard({ result: 'throwaway', thrower: 'Alex', atSeconds: 8 }),
+      ],
+      blockByCasey,
+    );
+
+    expect(steps.map((step) => step.label)).toEqual(['Alex picks up', 'Alex throwaway']);
+    expect(possessions[1].actions.at(-1)).toMatchObject({
+      result: 'block',
+      defender: participantRef('casey'),
+      recordedAt: blockByCasey.tappedAt,
+    });
+  });
+
+  it('is left for the user to check when the recording never lost the disc', () => {
+    const { steps, possessions } = narrate(
+      arrangeReceivedPull(),
+      [heard({ result: 'pickup', thrower: 'Alex' })],
+      blockByCasey,
+    );
+
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'rejected',
+      label: 'Casey block',
+      note: 'You tapped this. The opponent does not have the disc',
+    });
+    expect(possessions).toHaveLength(1);
+    expect(possessions[0].actions.at(-1)).toMatchObject({ kind: 'disc_pickup' });
+  });
+});
+
+describe('a play both narrated and tapped', () => {
+  it('counts once and needs no check', () => {
+    const { steps, possessions } = narrate(
+      arrangeReceivedPull(),
+      [
+        heard({ result: 'pickup', thrower: 'Alex' }),
+        heard({ result: 'throwaway', thrower: 'Alex' }),
+        heard({ side: 'opponent', result: 'goal' }),
+      ],
+      {
+        intent: { kind: 'anonymous-opponent-goal' },
+        tappedAt: RECORDING_STARTED_AT + 20_000,
+      },
+    );
+
+    expect(steps.map((step) => step.label)).toEqual([
+      'Alex picks up',
+      'Alex throwaway',
+      'Opponent goal',
+    ]);
+    expect(possessions).toHaveLength(2);
   });
 });
 
@@ -369,9 +436,5 @@ describe('narrated results', () => {
       .split('\n');
 
     expect(apiResults.toSorted()).toEqual([...NARRATED_RESULTS].sort());
-  });
-
-  it('offer only the turnovers no defender caused for an incomplete pass', () => {
-    expect(INCOMPLETE_PASS_RESULTS).toEqual(['drop', 'fifty-fifty', 'throwaway']);
   });
 });

@@ -86,6 +86,18 @@ export function getOtherSideId(game: AdvancedTrackedGame, sideId: string): strin
   return otherSide.id;
 }
 
+export function getFocusAndOpponentSides(game: AdvancedTrackedGame): {
+  focusSide: GameSide;
+  opponentSide: GameSide;
+} {
+  const focusSide = game.sides.find((side) => side.id === game.focusSideId);
+  const opponentSide = game.sides.find((side) => side.id !== game.focusSideId);
+  if (focusSide == null || opponentSide == null) {
+    throw new Error(`Game ${game.id} must have two sides.`);
+  }
+  return { focusSide, opponentSide };
+}
+
 export function getReceivingSideForNextPoint(game: AdvancedTrackedGame): string {
   // called before next point is created, so 'last point' in array is completed one
   const previousPoint = getCurrentPoint(game);

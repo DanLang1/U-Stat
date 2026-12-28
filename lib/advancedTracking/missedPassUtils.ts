@@ -23,7 +23,10 @@ export interface MissedPassResult {
 const getNextActionId = (touch: AdvancedTouchOccurrence) =>
   touch.outgoingActionId ?? touch.incomingActionId;
 
-/** Nobody throws to themselves, so the players on either side of the missed pass are left out. */
+/**
+ * Leaves out the players on either side. A self-pass is legal, but here it is far more likely a
+ * wrong tap.
+ */
 export function getMissedPassCatchers(
   game: AdvancedTrackedGame,
   { point, sideId, touches }: AdvancedTouchCorrectionSegment,

@@ -366,7 +366,7 @@ export interface PullAction {
   recordedAt?: number;
 }
 
-interface DiscPickupAction {
+export interface DiscPickupAction {
   id: string;
   kind: 'disc_pickup';
   sideId: string;

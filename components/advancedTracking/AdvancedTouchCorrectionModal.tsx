@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } fro
 
 import { AdvancedTouchCorrectionParticipantPicker } from '@/components/advancedTracking/corrections/AdvancedTouchCorrectionParticipantPicker';
 import { AdvancedTouchCorrectionTouchSequence } from '@/components/advancedTracking/corrections/AdvancedTouchCorrectionTouchSequence';
+import { RemoveCatchButton } from '@/components/advancedTracking/corrections/RemoveCatchButton';
 import { ThemedText } from '@/components/ThemedText';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
@@ -16,6 +17,7 @@ import {
   type AdvancedTouchLocator,
   type AdvancedTouchOccurrence,
 } from '@/lib/advancedTracking/advancedTouchCorrectionUtils';
+import { canRemoveCatch, type RemoveCatchInput } from '@/lib/advancedTracking/catchRemovalUtils';
 import {
   type AddMissedPassInput,
   getMissedPassCatchers,
@@ -36,6 +38,7 @@ interface AdvancedTouchCorrectionModalProps {
   onClose: () => void;
   onSave: (locator: AdvancedTouchCorrectionLocator, participantId: string) => void | Promise<void>;
   onAddMissedPass: (input: AddMissedPassInput) => Promise<void>;
+  onRemoveCatch: (input: RemoveCatchInput) => Promise<void>;
 }
 
 function getTouchParticipants(segment: AdvancedTouchCorrectionSegment): Participant[] {
@@ -75,6 +78,7 @@ export function AdvancedTouchCorrectionModal({
   onClose,
   onSave,
   onAddMissedPass,
+  onRemoveCatch,
 }: AdvancedTouchCorrectionModalProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
@@ -166,17 +170,11 @@ export function AdvancedTouchCorrectionModal({
     };
   };
 
-  const handleSave = async () => {
-    if (!canSave || selectedParticipantId == null) return;
-
+  const saveAndClose = async (save: () => void | Promise<void>) => {
     setIsSaving(true);
     setSaveError(false);
     try {
-      if (isAddingPass) {
-        await onAddMissedPass({ ...getTouchLocator(), participantId: selectedParticipantId });
-      } else {
-        await onSave(getCorrectionLocator(), selectedParticipantId);
-      }
+      await save();
       onClose();
     } catch (error) {
       reportError('advanced-touch-correction-save', error);
@@ -184,6 +182,24 @@ export function AdvancedTouchCorrectionModal({
       setIsSaving(false);
     }
   };
+
+  const handleSave = () => {
+    if (!canSave || selectedParticipantId == null) return;
+    void saveAndClose(() =>
+      isAddingPass
+        ? onAddMissedPass({ ...getTouchLocator(), participantId: selectedParticipantId })
+        : onSave(getCorrectionLocator(), selectedParticipantId),
+    );
+  };
+
+  const handleRemove = () => {
+    void saveAndClose(() =>
+      onRemoveCatch({ ...getTouchLocator(), participantId: currentParticipantId }),
+    );
+  };
+
+  const canRemove =
+    isSegment && selectedTouch != null && !isAddingPass && canRemoveCatch(context, selectedTouch);
 
   let currentName: string | null;
   if (isSegment) {
@@ -258,6 +274,14 @@ export function AdvancedTouchCorrectionModal({
                 selectedParticipantId={selectedParticipantId}
                 isSaving={isSaving}
                 onSelectParticipant={handleParticipantSelect}
+              />
+            )}
+
+            {canRemove && (
+              <RemoveCatchButton
+                playerName={currentName ?? 'Unknown'}
+                disabled={isSaving}
+                onPress={handleRemove}
               />
             )}
 

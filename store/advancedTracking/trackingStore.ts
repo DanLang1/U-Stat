@@ -21,6 +21,7 @@ import {
   applyRedZone,
   applyThrowType,
 } from '@/lib/advancedTracking/captureWrites';
+import { removeCatch } from '@/lib/advancedTracking/catchRemovalUtils';
 import { createAdvancedGame, removeActionById } from '@/lib/advancedTracking/gameMutations';
 import {
   applyPointNote,
@@ -86,6 +87,7 @@ import {
   applyUndo,
   assertUndoTargets,
   insertUndoEntryBefore,
+  removeUndoEntry,
   assertValidUndoStack,
 } from '@/lib/advancedTracking/undoOperations';
 import { reportError, reportHydrationError } from '@/lib/sentry';
@@ -442,6 +444,20 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
             const { game, undoEntry, nextActionId } = addMissedPass(liveGame, input, passId);
             state.currentGame = game;
             insertUndoEntryBefore(state.undoStack, nextActionId, undoEntry);
+          });
+
+          await persistCurrentLiveGame();
+        },
+
+        removeCurrentCatch: async (input) => {
+          set((state) => {
+            const liveGame = getCurrentGame(state);
+            if (liveGame.status !== 'in_progress') {
+              throw new Error('Only an in-progress game can be corrected through the live store.');
+            }
+            const { game, removedActionId } = removeCatch(liveGame, input);
+            state.currentGame = game;
+            removeUndoEntry(state.undoStack, removedActionId);
           });
 
           await persistCurrentLiveGame();

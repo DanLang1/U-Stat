@@ -53,6 +53,7 @@ export default function AdvancedGameTimelineScreen({
   const {
     correctTouch,
     addMissedPass,
+    removeCatch,
     correctTurnover,
     updatePointNote: updateSavedPointNote,
   } = useTrackedSavedAdvancedGamesStore();
@@ -63,6 +64,7 @@ export default function AdvancedGameTimelineScreen({
   const {
     correctCurrentTouch,
     addCurrentMissedPass,
+    removeCurrentCatch,
     correctCurrentTurnover,
     updatePointNote: updateCurrentPointNote,
   } = useTrackedAdvancedTrackingStore();
@@ -239,6 +241,13 @@ export default function AdvancedGameTimelineScreen({
               return;
             }
             await addMissedPass(game.id, input);
+          }}
+          onRemoveCatch={async (input) => {
+            if (isCurrentInProgressGame) {
+              await removeCurrentCatch(input);
+              return;
+            }
+            await removeCatch(game.id, input);
           }}
         />
       )}

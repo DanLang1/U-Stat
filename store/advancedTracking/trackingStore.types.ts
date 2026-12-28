@@ -3,6 +3,7 @@ import type { CorrectAdvancedTouchInput } from '@/lib/advancedTracking/advancedT
 import type { CorrectAdvancedTurnoverInput } from '@/lib/advancedTracking/advancedTurnoverCorrectionUtils';
 import type { CaptureIntent, CaptureIntentResult } from '@/lib/advancedTracking/captureIntentUtils';
 import type { RecordPullInput, UpdateThrowTypeInput } from '@/lib/advancedTracking/captureWrites';
+import type { RemoveCatchInput } from '@/lib/advancedTracking/catchRemovalUtils';
 import type { CreateAdvancedGameInput } from '@/lib/advancedTracking/gameMutations';
 import type {
   RecordInjurySubsInput,
@@ -93,6 +94,7 @@ export interface AdvancedTrackingState {
   updatePointNote: (input: UpdatePointNoteInput) => Promise<void>;
   correctCurrentTouch: (input: CorrectAdvancedTouchInput) => Promise<void>;
   addCurrentMissedPass: (input: AddMissedPassInput) => Promise<void>;
+  removeCurrentCatch: (input: RemoveCatchInput) => Promise<void>;
   correctCurrentTurnover: (input: CorrectAdvancedTurnoverInput) => Promise<void>;
   correctCurrentGamePointActiveLines: (
     input: CorrectAdvancedPointActiveLinesInput,

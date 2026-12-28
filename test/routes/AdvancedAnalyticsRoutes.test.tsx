@@ -487,7 +487,7 @@ describe('advanced analytics routes', () => {
     expect(await screen.findByText('Alex -> Dana -> Casey')).toBeVisible();
   });
 
-  it('adds a missed pass, which hands the goal to its catcher', async () => {
+  it('adds a missed pass, which hands the goal to its catcher, and takes it back', async () => {
     const user = userEvent.setup();
     const game = arrangeAdvancedPickupGame();
     const { recordCaptureIntent } = useAdvancedTrackingStore.getState();
@@ -507,6 +507,11 @@ describe('advanced analytics routes', () => {
 
     expect(await screen.findByText('Casey + Dana · Goal')).toBeVisible();
     expect(screen.getByText('Alex -> Blair -> Casey')).toBeVisible();
+
+    await user.press(screen.getByRole('button', { name: 'Edit Casey + Dana · Goal' }));
+    await user.press(screen.getByRole('button', { name: 'Remove Dana from the chain' }));
+
+    expect(await screen.findByText('Blair + Casey · Goal')).toBeVisible();
   });
 
   it('loads and edits the live timeline note even when the cached note is stale', async () => {

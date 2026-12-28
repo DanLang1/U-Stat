@@ -9,7 +9,7 @@ function getHolder() {
   return getLivePlayState(game).holderFor(game.focusSideId);
 }
 
-describe('undoing after a missed pass was added', () => {
+describe('undoing after a pass chain was changed', () => {
   beforeEach(() => resetAllStores());
 
   it('goes back one play at a time, the added pass included', async () => {
@@ -34,5 +34,29 @@ describe('undoing after a missed pass was added', () => {
     expect(getHolder()).toEqual(participantRef('blair'));
     undoLastOperation();
     expect(getHolder()).toEqual(participantRef('alex'));
+  });
+
+  it('skips a pass that was removed', async () => {
+    const game = arrangeAdvancedPickupGame({ startedAt: Date.now() });
+    const { recordCaptureIntent, removeCurrentCatch, undoLastOperation } =
+      useAdvancedTrackingStore.getState();
+    recordCaptureIntent({ kind: 'pass', receiver: participantRef('blair') });
+    recordCaptureIntent({ kind: 'pass', receiver: participantRef('casey') });
+    recordCaptureIntent({ kind: 'goal', scorer: participantRef('dana') });
+    const [possession] = useAdvancedTrackingStore.getState().currentGame!.points[0].possessions;
+    const passToBlair = possession.actions.find((action) => action.kind === 'throw')!;
+
+    await removeCurrentCatch({
+      pointId: game.points[0].id,
+      possessionId: possession.id,
+      touchId: `pass-receiver:${passToBlair.id}`,
+      participantId: 'blair',
+    });
+
+    undoLastOperation();
+    expect(getHolder()).toEqual(participantRef('casey'));
+    undoLastOperation();
+    expect(getHolder()).toEqual(participantRef('alex'));
+    expect(undoLastOperation()).toBe(false);
   });
 });

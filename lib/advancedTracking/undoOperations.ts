@@ -132,6 +132,13 @@ export function insertUndoEntryBefore(
   if (nextIndex !== -1) undoStack.splice(nextIndex, 0, entry);
 }
 
+export function removeUndoEntry(undoStack: AdvancedTrackingUndoEntry[], actionId: string): void {
+  const index = undoStack.findIndex(
+    (candidate) => candidate.kind === 'action' && candidate.actionId === actionId,
+  );
+  if (index !== -1) undoStack.splice(index, 1);
+}
+
 /**
  * When `action` turned the disc over, drops the possessions that followed it. `possession` must be
  * one of `point.possessions` (callers pass a resolved target).

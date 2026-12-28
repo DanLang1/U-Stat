@@ -14,6 +14,7 @@ import {
   correctAdvancedTurnover,
   type CorrectAdvancedTurnoverInput,
 } from '@/lib/advancedTracking/advancedTurnoverCorrectionUtils';
+import { removeCatch, type RemoveCatchInput } from '@/lib/advancedTracking/catchRemovalUtils';
 import { withAdvancedPointNote } from '@/lib/advancedTracking/gameNoteUtils';
 import { migrateAdvancedTrackedGame } from '@/lib/advancedTracking/migrations';
 import { addMissedPass, type AddMissedPassInput } from '@/lib/advancedTracking/missedPassUtils';
@@ -47,6 +48,7 @@ type SavedAdvancedGamesState = {
   saveLiveSnapshot: (snapshot: AdvancedGameHistorySnapshot) => Promise<AdvancedGameSummary>;
   correctTouch: (gameId: string, input: CorrectAdvancedTouchInput) => Promise<AdvancedTrackedGame>;
   addMissedPass: (gameId: string, input: AddMissedPassInput) => Promise<AdvancedTrackedGame>;
+  removeCatch: (gameId: string, input: RemoveCatchInput) => Promise<AdvancedTrackedGame>;
   correctTurnover: (
     gameId: string,
     input: CorrectAdvancedTurnoverInput,
@@ -198,6 +200,17 @@ export const useSavedAdvancedGamesStore = create<SavedAdvancedGamesState>()(
       }
 
       const correctedGame = addMissedPass(game, input, generateId()).game;
+      await get().saveGame(correctedGame);
+      return correctedGame;
+    },
+
+    removeCatch: async (gameId, input) => {
+      const game = await get().loadGame(gameId);
+      if (game == null) {
+        throw new Error(`Advanced game "${gameId}" was not found.`);
+      }
+
+      const correctedGame = removeCatch(game, input).game;
       await get().saveGame(correctedGame);
       return correctedGame;
     },

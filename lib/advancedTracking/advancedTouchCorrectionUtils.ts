@@ -2,11 +2,10 @@ import { getActiveLineIds } from './lineup';
 import {
   getPossessionEnd,
   getOtherSideId,
-  hasPointEnded,
+  isPossessionOver,
   assertValidPointLineHistory,
   isContinuingThrow,
   isDefenseScoringThrow,
-  isTurnoverThrow,
 } from './trackingUtils';
 import {
   THROW_RESULT_SPECS,
@@ -219,28 +218,16 @@ function buildSegmentsForPossession(
   game: AdvancedTrackedGame,
   point: TrackedPoint,
   possession: PointPossession,
-  includeTurnoverSegments = false,
 ): AdvancedTouchCorrectionSegment[] {
   const actions = nonStoppageActions(possession);
   const segments: AdvancedTouchCorrectionSegment[] = [];
   let current: AdvancedTouchCorrectionSegment | null = null;
   let invalid = false;
 
-  const finish = (terminalActionId?: string, isSupportedTerminal = false) => {
-    if (current != null && !invalid && isSupportedTerminal) {
+  const finish = (terminalActionId?: string) => {
+    if (current != null && !invalid && terminalActionId != null) {
       current.terminalActionId = terminalActionId;
-      if (
-        includeTurnoverSegments ||
-        current.touches.some((touch) =>
-          hasAlternativeParticipant(
-            touch.currentRef,
-            touch.currentParticipantId,
-            touch.eligibleParticipants,
-          ),
-        )
-      ) {
-        segments.push(current);
-      }
+      segments.push(current);
     }
     current = null;
     invalid = false;
@@ -277,7 +264,7 @@ function buildSegmentsForPossession(
             ),
           ],
         };
-        finish(action.id, true);
+        finish(action.id);
       }
       continue;
     }
@@ -316,25 +303,16 @@ function buildSegmentsForPossession(
       current.touches.push(
         occurrence(game, point, possession.sideId, 'terminal-receiver', action.id, action.toPlayer),
       );
-      finish(action.id, true);
-    } else {
-      finish(
-        action.id,
-        includeTurnoverSegments &&
-          action.kind === 'throw' &&
-          isTurnoverThrow(action.result) &&
-          !endsOnReceiverTouch(action.result),
-      );
     }
+    finish(action.id);
   }
 
   finish();
   return segments;
 }
 
-function getCompletedPoints(game: AdvancedTrackedGame): TrackedPoint[] {
+function getPointsWithValidLines(game: AdvancedTrackedGame): TrackedPoint[] {
   return game.points.filter((point) => {
-    if (!hasPointEnded(point)) return false;
     try {
       assertValidPointLineHistory(game, point);
       return true;
@@ -354,13 +332,24 @@ function isPointEndingAction(
   return endingPossession?.id === possession.id && endingAction?.id === action.id;
 }
 
-/** Enumerates editable continuous disc-holder segments in completed points. */
+const isCorrectableTouch = (touch: AdvancedTouchOccurrence) =>
+  hasAlternativeParticipant(
+    touch.currentRef,
+    touch.currentParticipantId,
+    touch.eligibleParticipants,
+  );
+
+/** Enumerates editable continuous disc-holder segments in possessions that are over. */
 export function getCorrectableAdvancedTouchSegments(
   game: AdvancedTrackedGame,
 ): AdvancedTouchCorrectionSegment[] {
-  return getCompletedPoints(game).flatMap((point) =>
-    point.possessions.flatMap((possession) => buildSegmentsForPossession(game, point, possession)),
-  );
+  return getPointsWithValidLines(game)
+    .flatMap((point) =>
+      point.possessions.flatMap((possession) =>
+        buildSegmentsForPossession(game, point, possession),
+      ),
+    )
+    .filter((segment) => segment.touches.some(isCorrectableTouch));
 }
 
 /** Finds the holder occurrence whose outgoing throw is a turnover action. */
@@ -370,7 +359,7 @@ export function getAdvancedTouchOccurrenceForOutgoingThrow(
   possession: PointPossession,
   actionId: string,
 ): AdvancedTouchOccurrence | null {
-  const segment = buildSegmentsForPossession(game, point, possession, true).find((candidate) =>
+  const segment = buildSegmentsForPossession(game, point, possession).find((candidate) =>
     candidate.touches.some((touch) => touch.outgoingActionId === actionId),
   );
   return segment?.touches.find((touch) => touch.outgoingActionId === actionId) ?? null;
@@ -461,8 +450,8 @@ export function getCorrectableAdvancedStandaloneContexts(
   game: AdvancedTrackedGame,
 ): AdvancedStandaloneCorrectionContext[] {
   const contexts: AdvancedStandaloneCorrectionContext[] = [];
-  for (const point of getCompletedPoints(game)) {
-    for (const possession of point.possessions) {
+  for (const point of getPointsWithValidLines(game)) {
+    for (const possession of point.possessions.filter(isPossessionOver)) {
       for (const action of possession.actions) {
         try {
           if (action.kind === 'pull' && action.receiver != null) {
@@ -508,16 +497,8 @@ export function getCorrectableAdvancedTouchContexts(
 ): AdvancedCorrectionContext[] {
   const contexts: AdvancedCorrectionContext[] = [];
   for (const segment of getCorrectableAdvancedTouchSegments(game)) {
-    for (const touch of segment.touches) {
-      if (
-        hasAlternativeParticipant(
-          touch.currentRef,
-          touch.currentParticipantId,
-          touch.eligibleParticipants,
-        )
-      ) {
-        contexts.push({ kind: 'touch', segment, touch });
-      }
+    for (const touch of segment.touches.filter(isCorrectableTouch)) {
+      contexts.push({ kind: 'touch', segment, touch });
     }
   }
   contexts.push(...getCorrectableAdvancedStandaloneContexts(game));
@@ -549,7 +530,9 @@ function getAdvancedTouchCorrectionContext(
   if ('touchId' in locator) return findSegmentTouch(game, locator);
 
   const { point, possession, action } = locateAction(game, locator);
-  if (!hasPointEnded(point)) throw new Error('Only completed points can be corrected.');
+  if (!isPossessionOver(possession)) {
+    throw new Error('Only a possession that is over can be corrected.');
+  }
   try {
     assertValidPointLineHistory(game, point);
   } catch {

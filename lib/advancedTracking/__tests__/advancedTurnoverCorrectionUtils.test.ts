@@ -289,18 +289,22 @@ describe('advanced turnover correction domain', () => {
     });
   });
 
-  it('does not expose unfinished points or invalid imported chains', () => {
-    const unfinished = makeGame(turnover());
-    unfinished.points[0].possessions[1].actions[0] = {
-      id: 'away-complete',
-      kind: 'throw',
-      sideId: AWAY,
-      thrower: ref('away-1'),
-      toPlayer: ref('away-2'),
-      result: 'complete',
-    };
-    expect(getCorrectableAdvancedTurnoverContexts(unfinished)).toEqual([]);
+  it('corrects a turnover before the other side has made a play', () => {
+    const game = makeGame(turnover());
+    game.points[0].possessions.pop();
 
+    const corrected = correctAdvancedTurnover(game, {
+      ...locator,
+      result: 'throwaway',
+      throwerParticipantId: 'home-3',
+    });
+
+    expect(corrected.points[0].possessions[0].actions.at(-1)).toMatchObject({
+      thrower: ref('home-3'),
+    });
+  });
+
+  it('does not expose invalid imported chains', () => {
     const invalidContinuity = makeGame({ ...turnover(), thrower: ref('home-3') });
     expect(getCorrectableAdvancedTurnoverContexts(invalidContinuity)).toEqual([]);
 
@@ -342,12 +346,6 @@ describe('advanced turnover correction domain', () => {
       name: 'a turnover followed by the same side',
       mutate: (game: AdvancedTrackedGame) => {
         game.points[0].possessions[1].sideId = HOME;
-      },
-    },
-    {
-      name: 'a turnover without a following possession',
-      mutate: (game: AdvancedTrackedGame) => {
-        game.points[0].possessions.pop();
       },
     },
   ])('rejects $name as a non-canonical turnover', ({ mutate }) => {

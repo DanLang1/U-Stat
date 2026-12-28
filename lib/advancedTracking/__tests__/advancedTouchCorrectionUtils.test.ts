@@ -402,62 +402,38 @@ describe('advanced touch correction domain', () => {
     expect(getCorrectableAdvancedTouchSegments(makeGame(point))).toEqual([]);
   });
 
-  it('does not expose holder chains ending in unsupported turnover attribution', () => {
-    const turnoverResults = ['throwaway', 'stall', 'block', 'pressure', 'callahan'] as const;
+  it.each(['throwaway', 'stall', 'block', 'pressure', 'callahan'] as const)(
+    'corrects a pass before a %s',
+    (result) => {
+      const game = makeGame(
+        makePoint([
+          { id: 'pickup', kind: 'disc_pickup', sideId: HOME, player: ref('Home-1') },
+          {
+            id: 'pass',
+            kind: 'throw',
+            sideId: HOME,
+            thrower: ref('Home-1'),
+            toPlayer: ref('Home-2'),
+            result: 'complete',
+          },
+          { id: 'turnover', kind: 'throw', sideId: HOME, thrower: ref('Home-2'), result },
+        ]),
+      );
 
-    for (const result of turnoverResults) {
-      const point = makePoint([
-        { id: `pickup-${result}`, kind: 'disc_pickup', sideId: HOME, player: ref('Home-1') },
-        {
-          id: `turnover-${result}`,
-          kind: 'throw',
-          sideId: HOME,
-          thrower: ref('Home-1'),
-          result,
-          ...(result === 'callahan' ? { defender: ref('Away-1') } : {}),
-        },
+      const corrected = correctAdvancedTouch(game, {
+        pointId: 'point-1',
+        possessionId: 'possession-1',
+        touchId: 'pass-receiver:pass',
+        participantId: 'Home-5',
+      });
+
+      expect(corrected.points[0].possessions[0].actions).toMatchObject([
+        { player: ref('Home-1') },
+        { thrower: ref('Home-1'), toPlayer: ref('Home-5') },
+        { thrower: ref('Home-5'), result },
       ]);
-      if (result !== 'callahan') {
-        point.possessions.push({
-          id: `finishing-possession-${result}`,
-          sideId: HOME,
-          actions: [
-            {
-              id: `finishing-pickup-${result}`,
-              kind: 'disc_pickup',
-              sideId: HOME,
-              player: ref('Home-2'),
-            },
-            {
-              id: `finishing-goal-${result}`,
-              kind: 'throw',
-              sideId: HOME,
-              thrower: ref('Home-2'),
-              toPlayer: ref('Home-3'),
-              result: 'goal',
-            },
-          ],
-        });
-      }
-      const game = makeGame(point, {
-        sides: [
-          { id: HOME, label: 'Home', trackingMode: 'full-roster' },
-          { id: AWAY, label: 'Away', trackingMode: 'full-roster' },
-        ],
-        participants: [...gameParticipants('Home'), ...gameParticipants('Away')],
-      });
-      point.lines.push({
-        sideId: AWAY,
-        participantIds: gameParticipants('Away').map((participant) => participant.id),
-      });
-
-      expect(
-        getCorrectableAdvancedTouchSegments(game).some(
-          (segment) => segment.possession.id === 'possession-1',
-        ),
-      ).toBe(false);
-    }
-  });
+    },
+  );
 
   it('corrects pull receivers as a standalone attribution', () => {
     const point = makePoint([
@@ -602,16 +578,24 @@ describe('advanced touch correction domain', () => {
     expect(segment.touches[0].eligibleParticipants.map((p) => p.id)).not.toContain('Home-1');
   });
 
-  it('excludes unfinished points, including terminated unfinished finals', () => {
-    const unfinished = makePoint([
-      { id: 'pickup-unfinished', kind: 'disc_pickup', sideId: HOME, player: ref('Home-1') },
-    ]);
-    expect(getCorrectableAdvancedTouchSegments(makeGame(unfinished))).toEqual([]);
-    expect(
-      getCorrectableAdvancedStandaloneContexts(
-        makeGame(unfinished, { status: 'terminated', endReason: 'manual' }),
-      ),
-    ).toEqual([]);
+  it('excludes a possession that is not over', () => {
+    const point = chainPoint();
+    point.possessions[0].actions = [
+      {
+        id: 'pull-1',
+        kind: 'pull',
+        sideId: AWAY,
+        receivingSideId: HOME,
+        puller: { refType: 'untracked' },
+        receiver: ref('Home-1'),
+        result: 'inbound',
+      },
+      ...point.possessions[0].actions.slice(0, -1),
+    ];
+    const game = makeGame(point, { status: 'in_progress' });
+
+    expect(getCorrectableAdvancedTouchSegments(game)).toEqual([]);
+    expect(getCorrectableAdvancedStandaloneContexts(game)).toEqual([]);
   });
 
   it('preserves all non-attribution metadata and action fields', () => {

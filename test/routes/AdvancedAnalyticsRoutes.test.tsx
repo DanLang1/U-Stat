@@ -18,7 +18,11 @@ import {
   participantRef,
   UNTRACKED_PLAYER,
 } from '@/test/fixtures/advancedGameBuilder';
-import { arrangeAdvancedGame, cacheCurrentAdvancedGame } from '@/test/fixtures/domain';
+import {
+  arrangeAdvancedGame,
+  arrangeAdvancedPickupGame,
+  cacheCurrentAdvancedGame,
+} from '@/test/fixtures/domain';
 import { resetAllStores } from '@/test/fixtures/resetStores';
 import { resetMockRouter, setMockSearchParams } from '@/test/mocks/expoRouter';
 import { renderScreen } from '@/test/render';
@@ -462,6 +466,25 @@ describe('advanced analytics routes', () => {
       kind: 'throw',
       toPlayer: { refType: 'participant', participantId: 'casey' },
     });
+  });
+
+  it('corrects a pass before a throwaway while the point is still being played', async () => {
+    const user = userEvent.setup();
+    const game = arrangeAdvancedPickupGame();
+    const { recordCaptureIntent } = useAdvancedTrackingStore.getState();
+    recordCaptureIntent({ kind: 'pass', receiver: participantRef('blair') });
+    recordCaptureIntent({ kind: 'pass', receiver: participantRef('casey') });
+    recordCaptureIntent({ kind: 'throwaway' });
+    cacheCurrentAdvancedGame();
+    setMockSearchParams({ gameId: game.id });
+
+    await renderScreen(<LiveAdvancedGameTimelineScreen />);
+    await user.press(screen.getByRole('button', { name: 'Edit pass chain participants' }));
+    await user.press(screen.getByRole('button', { name: /Blair/ }));
+    await user.press(screen.getByTestId('player-chip-Dana'));
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    expect(await screen.findByText('Alex -> Dana -> Casey')).toBeVisible();
   });
 
   it('loads and edits the live timeline note even when the cached note is stale', async () => {

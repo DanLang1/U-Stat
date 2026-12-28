@@ -1862,6 +1862,35 @@ describe('advancedTrackingStore', () => {
     expect(getCurrentGame()?.points[0].possessions[0].actions.at(-1)?.kind).toBe('disc_pickup');
   });
 
+  it('keeps a correction made during the point when the turnover after it is undone', async () => {
+    createGame();
+    const store = useAdvancedTrackingStore.getState();
+    store.recordPull({
+      lines: homeLines,
+      puller: untracked,
+      receiver: august,
+      result: 'inbound',
+    });
+    store.recordCaptureIntent({ kind: 'pickup', player: august });
+    store.recordCaptureIntent({ kind: 'throwaway' });
+    const point = getCurrentGame()!.points[0];
+    const [possession] = point.possessions;
+    const pickup = possession.actions.find((action) => action.kind === 'disc_pickup')!;
+
+    await store.correctCurrentTouch({
+      pointId: point.id,
+      possessionId: possession.id,
+      touchId: `pickup:${pickup.id}`,
+      participantId: meves.participantId,
+    });
+    store.undoLastOperation();
+
+    expect(getCurrentGame()?.points[0].possessions[0].actions.at(-1)).toMatchObject({
+      kind: 'disc_pickup',
+      player: meves,
+    });
+  });
+
   it('corrects a completed turnover atomically without adding an undo entry', async () => {
     createGame();
     const casey = { refType: 'participant' as const, participantId: 'p-casey' };

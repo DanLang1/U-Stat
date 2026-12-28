@@ -8,7 +8,6 @@ import {
   assertValidPointLineHistory,
   getPossessionEnd,
   getOtherSideId,
-  hasPointEnded,
   isTurnoverThrow,
 } from './trackingUtils';
 import {
@@ -129,8 +128,12 @@ function assertCanonicalTurnoverAction(
   const possessionIndex = point.possessions.findIndex(
     (candidate) => candidate.id === possession.id,
   );
+  // Missing until the other side's first play.
   const followingPossession = point.possessions[possessionIndex + 1];
-  if (followingPossession?.sideId !== getOtherSideId(game, possession.sideId)) {
+  if (
+    followingPossession != null &&
+    followingPossession.sideId !== getOtherSideId(game, possession.sideId)
+  ) {
     throw new Error(`Action "${action.id}" is not followed by the opposing possession.`);
   }
 }
@@ -226,13 +229,12 @@ function getThrowerField(
   return field(game, point, possession.sideId, action.thrower, [action.id]);
 }
 
-/** Builds the completed-point editor context for a canonical turnover throw. */
+/** Builds the editor context for a canonical turnover throw. */
 export function getAdvancedTurnoverCorrectionContext(
   game: AdvancedTrackedGame,
   locator: AdvancedTurnoverCorrectionLocator,
 ): AdvancedTurnoverCorrectionContext {
   const { point, possession, action } = locateTurnoverAction(game, locator);
-  if (!hasPointEnded(point)) throw new Error('Only completed points can be corrected.');
   assertCanonicalTurnoverAction(game, point, possession, action);
   try {
     assertValidPointLineHistory(game, point);

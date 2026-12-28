@@ -23,6 +23,7 @@ describe('getWaveformParts', () => {
     label: 'Alex → Blair',
     note,
     saidAtSeconds,
+    actionId: 'action',
   });
 
   it('joins plays said at one time, and marks the ones to check', () => {

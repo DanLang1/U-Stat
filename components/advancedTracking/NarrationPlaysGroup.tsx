@@ -1,12 +1,15 @@
 import { StyleSheet, View } from 'react-native';
 
 import { NarrationPlaybackBar } from '@/components/advancedTracking/NarrationPlaybackBar';
-import { NarrationPlayRow } from '@/components/advancedTracking/NarrationPlayRow';
+import { NarrationPossessionRow } from '@/components/advancedTracking/NarrationPossessionRow';
+import { NarrationRejectedPlay } from '@/components/advancedTracking/NarrationRejectedPlay';
 import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
 import { useNarrationPlayback } from '@/hooks/advancedTracking/useNarrationPlayback';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
+import { getHeardRows } from '@/lib/advancedTracking/narration/heardPossessions';
 import { getWaveformParts } from '@/lib/advancedTracking/narration/waveform';
+import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import type { ReadNarration } from '@/store/advancedTracking/pendingNarrationsStore';
 import { Fonts } from '@/theme/theme';
 
@@ -14,6 +17,7 @@ import { Fonts } from '@/theme/theme';
 const LEAD_SECONDS = 0.6;
 
 interface NarrationPlaysGroupProps {
+  game: AdvancedTrackedGame;
   narration: ReadNarration;
   /** Null when there is no other recording to tell it from. */
   title: string | null;
@@ -22,16 +26,17 @@ interface NarrationPlaysGroupProps {
 }
 
 /** What was heard in one recording, which can be played back. */
-export function NarrationPlaysGroup({ narration, title, onPlay }: NarrationPlaysGroupProps) {
+export function NarrationPlaysGroup({ game, narration, title, onPlay }: NarrationPlaysGroupProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
   const playback = useNarrationPlayback(narration.audioFileName);
   const { isPlaying, currentSeconds, durationSeconds } = playback;
   const parts = getWaveformParts(narration.steps, durationSeconds);
-  const currentPart = isPlaying
-    ? parts.findLast(({ saidAtSeconds }) => saidAtSeconds <= currentSeconds + LEAD_SECONDS)
-    : undefined;
+  const currentPart = parts.findLast(
+    ({ saidAtSeconds }) => saidAtSeconds <= currentSeconds + LEAD_SECONDS,
+  );
+  const playingSaidAt = isPlaying && currentPart != null ? currentPart.saidAtSeconds : null;
 
   const playFrom = (seconds: number) => {
     onPlay(playback.pause);
@@ -51,17 +56,24 @@ export function NarrationPlaysGroup({ narration, title, onPlay }: NarrationPlays
         onPlayFrom={playFrom}
         onPlayPart={playPart}
       />
-      <View>
-        {narration.steps.map((step, stepIndex) => (
-          <NarrationPlayRow
-            // Steps have no identity beyond their place in this list.
-            key={`${stepIndex}-${step.label}`}
-            step={step}
-            isPlaying={currentPart != null && step.saidAtSeconds === currentPart.saidAtSeconds}
+      {getHeardRows(game, narration.steps).map((row, rowIndex) =>
+        row.kind === 'possession' ? (
+          <NarrationPossessionRow
+            key={row.possessionId}
+            possession={row}
+            playingSaidAt={playingSaidAt}
             onPlay={playPart}
           />
-        ))}
-      </View>
+        ) : (
+          <NarrationRejectedPlay
+            // Rejected plays have no identity beyond their place in this list.
+            key={rowIndex}
+            step={row.step}
+            isPlaying={playingSaidAt != null && row.step.saidAtSeconds === playingSaidAt}
+            onPlay={playPart}
+          />
+        ),
+      )}
     </View>
   );
 }

@@ -12,8 +12,10 @@ import {
   type AdvancedTrackedGame,
   getEligibleThrowTypes,
   type PlayerRef,
+  type PossessionAction,
   THROW_RESULT_SPECS,
   THROW_RESULTS,
+  type ThrowAction,
   type ThrowResult,
 } from '@/lib/advancedTracking/types';
 import { assertNever } from '@/lib/utils';
@@ -22,6 +24,12 @@ import { assertNever } from '@/lib/utils';
 export const NARRATED_RESULTS = ['pickup', 'fifty-fifty', ...THROW_RESULTS] as const;
 
 type NarratedResult = (typeof NARRATED_RESULTS)[number];
+
+type EndingThrow = ThrowAction & { result: Exclude<ThrowResult, 'complete'> };
+
+/** Whether it ends its possession. */
+export const isEndingThrow = (action: PossessionAction): action is EndingThrow =>
+  action.kind === 'throw' && action.result !== 'complete';
 
 /** Names are our players. */
 export interface NarratedEvent {
@@ -56,6 +64,8 @@ export interface NarrationStep {
   note: string | null;
   /** Where in the recording it was said; null for the held play, which was tapped. */
   saidAtSeconds: number | null;
+  /** The action it became in the game; null for a rejected one. */
+  actionId: string | null;
 }
 
 export type HeldPlayIntent = Extract<
@@ -126,6 +136,10 @@ export function getHeldPlayLabel({ intent }: HeldPlay, players: NarrationPlayer[
   }
 }
 
+type NameOf = (ref: PlayerRef | null) => string;
+
+export const withHuck = (label: string, isHuck: boolean) => (isHuck ? `${label} (huck)` : label);
+
 interface NarratedPlay {
   label: string;
   /** Null when the play needs a player who was not named. */
@@ -133,10 +147,10 @@ interface NarratedPlay {
 }
 
 function planOurPlay(
-  result: Exclude<NarratedResult, 'pressure'>,
+  result: NarratedResult,
   thrower: PlayerRef,
   receiver: PlayerRef | null,
-  nameOf: (ref: PlayerRef | null) => string,
+  nameOf: NameOf,
 ): NarratedPlay {
   const throwerName = nameOf(thrower);
   const receiverName = nameOf(receiver);
@@ -153,6 +167,7 @@ function planOurPlay(
       return { label: `${receiverName} drops it`, intent: receiver && { kind: 'drop', receiver } };
     case 'fifty-fifty':
       return { label: `50/50: ${pass}`, intent: receiver && { kind: 'fifty-fifty', receiver } };
+    case 'pressure':
     case 'throwaway': {
       const intended = receiver == null ? '' : ` to ${receiverName}`;
       return { label: `${throwerName} throwaway${intended}`, intent: { kind: 'throwaway' } };
@@ -171,18 +186,14 @@ function planOurPlay(
   }
 }
 
-/** Null when it is not tracked. */
 function planOpponentPlay(
-  result: NarratedResult,
+  result: Exclude<NarratedResult, 'pickup' | 'complete'>,
   defender: PlayerRef | null,
-  nameOf: (ref: PlayerRef | null) => string,
-): NarratedPlay | null {
+  nameOf: NameOf,
+): NarratedPlay {
   const defenderName = nameOf(defender);
 
   switch (result) {
-    case 'pickup':
-    case 'complete':
-      return null;
     case 'goal':
       return { label: 'Opponent goal', intent: { kind: 'anonymous-opponent-goal' } };
     case 'drop':
@@ -210,6 +221,17 @@ function planOpponentPlay(
   }
 }
 
+/** What a throw already in the game is called, in the words used for a narrated one. */
+export function getEndingLabel(ending: EndingThrow, isOurs: boolean, nameOf: NameOf): string {
+  const { thrower, toPlayer = null, defender = null, splitAttribution, details } = ending;
+  const result = splitAttribution ? 'fifty-fifty' : ending.result;
+  const { label } = isOurs
+    ? planOurPlay(result, thrower, toPlayer, nameOf)
+    : // The game saves the scorer of our Callahan as the receiver.
+      planOpponentPlay(result, defender ?? toPlayer, nameOf);
+  return withHuck(label, details?.type === 'huck');
+}
+
 /**
  * An event the game state does not allow is skipped and reported as `rejected`, and so is a held
  * play, unless it repeats the last narrated one.
@@ -232,7 +254,7 @@ export function applyNarratedPoint(
   );
   const nameById = new Map(input.activePlayers.map((player) => [player.id, player.name]));
   const findPlayer = (name: string | null) => (name == null ? null : (refByName.get(name) ?? null));
-  const nameOf = (ref: PlayerRef | null) =>
+  const nameOf: NameOf = (ref) =>
     (ref?.refType === 'participant' ? nameById.get(ref.participantId) : null) ?? 'Unknown';
 
   const capture = (intent: CaptureIntent) => {
@@ -270,7 +292,7 @@ export function applyNarratedPoint(
       steps.push({ ...step, saidAtSeconds: event.atSeconds });
     };
     const rejectPlay = (label: string, note: string) => {
-      addStep({ kind: 'rejected', label, note });
+      addStep({ kind: 'rejected', label, note, actionId: null });
     };
     const recordPlay = (label: string, intent: CaptureIntent) => {
       const outcome = capture(intent);
@@ -285,13 +307,20 @@ export function applyNarratedPoint(
       if (isHuck) markAsHuck(outcome.actionId);
       addStep({
         kind: 'recorded',
-        label: isHuck ? `${label} (huck)` : label,
+        label: withHuck(label, isHuck),
         note: event.confidence === 'low' ? (event.note ?? 'Not heard clearly') : null,
+        actionId: outcome.actionId,
       });
     };
     const addMissingPlay = (label: string, intent: CaptureIntent) => {
-      if (!capture(intent).ok) return false;
-      addStep({ kind: 'added', label, note: 'Not narrated; added to fit the game' });
+      const outcome = capture(intent);
+      if (!outcome.ok) return false;
+      addStep({
+        kind: 'added',
+        label,
+        note: 'Not narrated; added to fit the game',
+        actionId: outcome.actionId,
+      });
       return true;
     };
 
@@ -312,8 +341,9 @@ export function applyNarratedPoint(
     };
 
     const replayOpponentPlay = () => {
+      // The opponent's passes are not tracked.
+      if (event.result === 'pickup' || event.result === 'complete') return;
       const play = planOpponentPlay(event.result, findPlayer(event.defender), nameOf);
-      if (play == null) return;
       if (play.intent == null) return rejectPlay(play.label, MISSING_PLAYER_NOTE);
       if (ourTeamHasDisc()) return rejectPlay(play.label, REJECTION_NOTES['possession-over']);
       recordPlay(play.label, play.intent);
@@ -373,6 +403,7 @@ export function applyNarratedPoint(
         label,
         note: `You tapped this. ${REJECTION_NOTES[outcome.reason]}`,
         saidAtSeconds: null,
+        actionId: null,
       });
     }
   }

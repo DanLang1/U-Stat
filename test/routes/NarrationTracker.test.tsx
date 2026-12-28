@@ -119,15 +119,16 @@ describe('narrating a game', () => {
     expect(getRecordedActions()).toHaveLength(actionsBefore.length + 2);
 
     await user.press(screen.getByRole('button', { name: '1 to check' }));
-    expect(screen.getByText('Alex → Blair')).toBeVisible();
-    expect(screen.getByText('Could be Casey')).toBeVisible();
+    expect(screen.getAllByTestId('narration-possession-row')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Blair' })).toBeVisible();
+    expect(screen.getByText('Blair throwaway: Could be Casey')).toBeVisible();
     await user.press(screen.getByRole('button', { name: 'Play the part to check' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(4.4);
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
   });
 
-  it('plays the recording from the start or from one play', async () => {
+  it('plays the recording from the start, or from a name or result', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(
       jsonResponse({
         events: [
@@ -143,9 +144,25 @@ describe('narrating a game', () => {
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(0);
     await user.press(screen.getByRole('button', { name: 'Pause' }));
 
-    await user.press(screen.getByText('Blair throwaway'));
+    await user.press(screen.getByRole('button', { name: 'Blair' }));
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(1.4);
+    await user.press(screen.getByRole('button', { name: 'Blair throwaway' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(6.4);
     expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
+  });
+
+  it('drops a play from the list once it is undone', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await recordPossession();
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+
+    await act(async () => {
+      useAdvancedTrackingStore.getState().undoLastOperation();
+    });
+
+    await user.press(screen.getByRole('button', { name: '1 play saved' }));
+    expect(screen.getByRole('button', { name: 'Blair' })).toBeVisible();
+    expect(screen.queryByText('Blair throwaway')).not.toBeOnTheScreen();
   });
 
   it('never shows defense for a recording that ends in our goal', async () => {

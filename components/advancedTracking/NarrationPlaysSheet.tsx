@@ -56,6 +56,7 @@ export function NarrationPlaysSheet({
         {narrations.map((narration) => (
           <NarrationPlaysGroup
             key={narration.id}
+            game={game}
             narration={narration}
             title={narrations.length > 1 ? getTitle(narration) : null}
             onPlay={stopOthers}

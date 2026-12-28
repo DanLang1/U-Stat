@@ -3,8 +3,9 @@ import { Modal } from 'react-native';
 
 import { NarrationPlaysSheet } from '@/components/advancedTracking/NarrationPlaysSheet';
 import { NarrationStatusBar } from '@/components/advancedTracking/NarrationStatusBar';
+import { getStepsInGame } from '@/lib/advancedTracking/narration/heardPossessions';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
-import { pluralize } from '@/lib/utils';
+import { hasItems, pluralize } from '@/lib/utils';
 import {
   countPlaysToCheck,
   type ReadNarration,
@@ -20,9 +21,10 @@ export function NarrationSavedStatus({ game }: NarrationSavedStatusProps) {
   const { readNarrations, clearReadNarrations } = useTrackedPendingNarrationsStore();
   const [isCheckingPlays, setIsCheckingPlays] = useState(false);
 
-  const narrations = readNarrations.filter(({ pointId }) =>
-    game.points.some((point) => point.id === pointId),
-  );
+  const narrations = readNarrations
+    .filter(({ pointId }) => game.points.some((point) => point.id === pointId))
+    .map((narration) => ({ ...narration, steps: getStepsInGame(game, narration.steps) }))
+    .filter(({ steps }) => hasItems(steps));
   if (narrations.length === 0) return null;
 
   const isClear = narrations.every((narration) => countPlaysToCheck(narration) === 0);

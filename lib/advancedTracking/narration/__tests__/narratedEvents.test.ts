@@ -350,7 +350,7 @@ describe('applyNarratedPoint', () => {
   });
 
   it('says when an event was heard and why it was not clear', () => {
-    const { steps } = narrate(arrangeReceivedPull(), [
+    const { steps, possessions } = narrate(arrangeReceivedPull(), [
       heard({
         result: 'pickup',
         thrower: 'Alex',
@@ -366,6 +366,7 @@ describe('applyNarratedPoint', () => {
         label: 'Alex picks up',
         note: 'garbled name',
         saidAtSeconds: 4,
+        actionId: possessions[0].actions.at(-1)?.id,
       },
     ]);
   });

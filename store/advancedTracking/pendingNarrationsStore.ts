@@ -227,7 +227,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
-        version: 2,
+        version: 3,
         partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
           deviceId,
           pendingNarrations,

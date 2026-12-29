@@ -74,11 +74,6 @@ func (l Lineup) after(events []Event) Lineup {
 	return l
 }
 
-type Recording struct {
-	Audio       []byte
-	ContentType string
-}
-
 type Event struct {
 	Side       Side    `json:"side"`
 	Result     string  `json:"result"`

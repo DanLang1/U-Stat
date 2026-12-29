@@ -16,7 +16,7 @@ func TestMacTranscriberSendsTheRecordingAndNames(t *testing.T) {
 			return
 		}
 		audio, _ := io.ReadAll(file)
-		if string(audio) != "sound" || header.Header.Get("Content-Type") != "audio/mp4" {
+		if string(audio) != "sound" || header.Header.Get("Content-Type") != "audio/wav" {
 			t.Errorf("audio = %q (%s)", audio, header.Header.Get("Content-Type"))
 		}
 		if players := r.FormValue("players"); players != `["Ann","Zoë"]` {
@@ -27,7 +27,7 @@ func TestMacTranscriberSendsTheRecordingAndNames(t *testing.T) {
 	defer speechServer.Close()
 
 	words, err := NewMacTranscriber(speechServer.URL).Transcribe(
-		t.Context(), Recording{Audio: []byte("sound"), ContentType: "audio/mp4"}, []string{"Ann", "Zoë"},
+		t.Context(), Recording{Audio: []byte("sound")}, []string{"Ann", "Zoë"},
 	)
 	if err != nil {
 		t.Fatal(err)

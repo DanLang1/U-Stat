@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	// Ten minutes of uncompressed speech.
-	maxRecordingBytes = 20 << 20
+	// Ten minutes of compressed speech.
+	maxRecordingBytes = 5 << 20
 	maxProgressBytes  = 256 << 10
 
 	narrationUploadTimeout  = 2 * time.Minute
@@ -32,7 +32,6 @@ var (
 
 	errRecordingTooLarge = errors.New("recording too large")
 	errUnreadableUpload  = errors.New("unreadable upload")
-	errUnsupportedAudio  = errors.New("unsupported or empty audio")
 )
 
 type narrationStatusResponse struct {
@@ -166,25 +165,8 @@ func readNarrationUpload(w http.ResponseWriter, r *http.Request) (narrationUploa
 	if err != nil {
 		return upload, uploadError(err)
 	}
-	upload.recording = narration.Recording{Audio: audio, ContentType: detectAudioType(audio)}
-	if upload.recording.ContentType == "" {
-		return upload, errUnsupportedAudio
-	}
-	return upload, nil
-}
-
-func detectAudioType(audio []byte) string {
-	if len(audio) < 12 {
-		return ""
-	}
-	switch {
-	case string(audio[4:8]) == "ftyp":
-		return "audio/mp4"
-	case string(audio[:4]) == "RIFF" && string(audio[8:12]) == "WAVE":
-		return "audio/wav"
-	default:
-		return ""
-	}
+	upload.recording, err = narration.UnpackRecording(audio)
+	return upload, err
 }
 
 func uploadError(err error) error {
@@ -200,7 +182,7 @@ func (s *Server) writeNarrationError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large")
 	case errors.Is(err, errUnreadableUpload):
 		writeError(w, http.StatusBadRequest, "unreadable_body")
-	case errors.Is(err, errUnsupportedAudio):
+	case errors.Is(err, narration.ErrUnsupportedAudio):
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_audio")
 	case errors.Is(err, narration.ErrInvalidLineup):
 		writeError(w, http.StatusBadRequest, "invalid_lineup")

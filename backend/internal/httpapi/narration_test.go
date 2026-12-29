@@ -51,7 +51,8 @@ func (fakePlayReader) ReadPlays(context.Context, []narration.Phrase, narration.L
 	}}, nil
 }
 
-var testRecording = []byte("\x00\x00\x00\x18ftypmp42")
+// The start of a compressed WAV file, the rest of its header, and one block of silence.
+var testRecording = append([]byte("RIFF\x00\x00\x00\x00WAVEfmt \x14\x00\x00\x00\x11\x00"), make([]byte, 26+256)...)
 
 func newNarrationRoutes(store fakeNarrationStore, speech fakeSpeech) http.Handler {
 	server := newTestServer(&fakeStore{}, fakePinger{}, &fakeScraper{})
@@ -114,19 +115,6 @@ func TestNarrationWordsReturnsWords(t *testing.T) {
 	want := `{"words":[{"atSeconds":1,"text":"Ann picks up"}]}` + "\n"
 	if response.Code != http.StatusOK || response.Body.String() != want {
 		t.Fatalf("got %d %s", response.Code, response.Body.String())
-	}
-}
-
-func TestDetectAudioType(t *testing.T) {
-	for audio, want := range map[string]string{
-		"\x00\x00\x00\x18ftypmp42": "audio/mp4",
-		"RIFF\x00\x00\x00\x00WAVE": "audio/wav",
-		"<!DOCTYPE html>":          "",
-		"":                         "",
-	} {
-		if got := detectAudioType([]byte(audio)); got != want {
-			t.Errorf("%q: got %q, want %q", audio, got, want)
-		}
 	}
 }
 

@@ -65,7 +65,7 @@ func buildTranscribeForm(recording Recording, players []string) (*bytes.Buffer, 
 	}
 	audio, err := form.CreatePart(textproto.MIMEHeader{
 		"Content-Disposition": {`form-data; name="audio"; filename="recording"`},
-		"Content-Type":        {recording.ContentType},
+		"Content-Type":        {"audio/wav"},
 	})
 	if err != nil {
 		return nil, "", err

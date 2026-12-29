@@ -50,14 +50,17 @@ jest.mock('expo-file-system', () => {
 /** One second of audio in which every sample is `value`. */
 const second = (value: number) => new Int16Array(NARRATION_SAMPLE_RATE).fill(value);
 
+/** Each block starts with an exact sample. */
 function readWav(bytes: Uint8Array) {
+  const headerBytes = 48;
+  const blockBytes = 256;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const samplesByteLength = view.getUint32(40, true);
+  const blocksByteLength = view.getUint32(44, true);
   return {
-    seconds: samplesByteLength / 2 / view.getUint32(24, true),
-    isComplete: bytes.length === 44 + samplesByteLength,
-    firstSample: view.getInt16(44, true),
-    lastSample: view.getInt16(bytes.length - 2, true),
+    blockCount: blocksByteLength / blockBytes,
+    isComplete: bytes.length === headerBytes + blocksByteLength,
+    firstSample: view.getInt16(headerBytes, true),
+    lastBlockSample: view.getInt16(bytes.length - blockBytes, true),
   };
 }
 
@@ -66,27 +69,30 @@ describe('a recording that is still being made', () => {
     const audio = createNarrationAudio('point.wav');
     [1, 2, 3].forEach((value) => audio.append(second(value)));
 
-    createNarrationAudioPart('point.wav', { readFor: 'plays', startSeconds: 1, endSeconds: 3 });
+    // Not 1, because a part can start up to 30 ms early.
+    createNarrationAudioPart('point.wav', { readFor: 'plays', startSeconds: 1.04, endSeconds: 3 });
     expect(readWav(mockFiles.get('cache/narration-plays.wav')!)).toEqual({
-      seconds: 2,
+      blockCount: 63,
       isComplete: true,
       firstSample: 2,
-      lastSample: 3,
+      lastBlockSample: 3,
     });
 
     audio.append(second(4));
     audio.finish();
     expect(readWav(mockFiles.get('document/point.wav')!)).toEqual({
-      seconds: 4,
+      blockCount: 126,
       isComplete: true,
       firstSample: 1,
-      lastSample: 4,
+      lastBlockSample: 4,
     });
 
-    createNarrationAudioPart('point.wav', { readFor: 'plays', startSeconds: 3 });
-    expect(readWav(mockFiles.get('cache/narration-plays.wav')!)).toMatchObject({
-      seconds: 1,
+    createNarrationAudioPart('point.wav', { readFor: 'plays', startSeconds: 3.04 });
+    expect(readWav(mockFiles.get('cache/narration-plays.wav')!)).toEqual({
+      blockCount: 30,
+      isComplete: true,
       firstSample: 4,
+      lastBlockSample: 4,
     });
   });
 });

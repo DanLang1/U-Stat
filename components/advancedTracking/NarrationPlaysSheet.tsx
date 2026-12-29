@@ -1,11 +1,13 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { NarrationCorrectionModal } from '@/components/advancedTracking/NarrationCorrectionModal';
 import { NarrationHeader } from '@/components/advancedTracking/NarrationHeader';
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
 import { NarrationPlaysGroup } from '@/components/advancedTracking/NarrationPlaysGroup';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
+import type { PossessionCorrection } from '@/lib/advancedTracking/possessionCorrections';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import type { ReadNarration } from '@/store/advancedTracking/pendingNarrationsStore';
 
@@ -28,17 +30,28 @@ export function NarrationPlaysSheet({
 }: NarrationPlaysSheetProps) {
   const { palette } = useTheme();
   const stopPlaying = useRef(() => {});
+  const [correction, setCorrection] = useState<PossessionCorrection | null>(null);
 
-  const getTitle = ({ pointId }: ReadNarration) =>
-    `Point ${game.points.findIndex((point) => point.id === pointId) + 1}`;
+  const hasSeveralPoints = new Set(narrations.map(({ pointId }) => pointId)).size > 1;
+  const getTitle = ({ pointId }: ReadNarration, index: number) => {
+    const isFirstOfPoint = narrations[index - 1]?.pointId !== pointId;
+    if (!hasSeveralPoints || !isFirstOfPoint) return null;
+    return `Point ${game.points.findIndex((point) => point.id === pointId) + 1}`;
+  };
   const stopOthers = (stop: () => void) => {
     stopPlaying.current();
     stopPlaying.current = stop;
   };
+  const openEditor = (possessionCorrection: PossessionCorrection) => {
+    stopPlaying.current();
+    // A recording leaves the list, and its player closes, when its only play is removed.
+    stopPlaying.current = () => {};
+    setCorrection(possessionCorrection);
+  };
 
   return (
     <BottomSheet
-      testID="narration-plays"
+      testID="narration-heard"
       onDismiss={onDismiss}
       overlayColor={palette.overlayDark88}
       sheetStyle={[styles.sheet, { backgroundColor: palette.background }]}>
@@ -53,13 +66,14 @@ export function NarrationPlaysSheet({
         style={styles.scroll}
         alwaysBounceVertical={false}
         contentContainerStyle={styles.narrations}>
-        {narrations.map((narration) => (
+        {narrations.map((narration, index) => (
           <NarrationPlaysGroup
             key={narration.id}
             game={game}
             narration={narration}
-            title={narrations.length > 1 ? getTitle(narration) : null}
+            title={getTitle(narration, index)}
             onPlay={stopOthers}
+            onEdit={openEditor}
           />
         ))}
       </ScrollView>
@@ -72,6 +86,14 @@ export function NarrationPlaysSheet({
           onPress={onDone}
         />
       </View>
+
+      {correction != null && (
+        <NarrationCorrectionModal
+          game={game}
+          correction={correction}
+          onClose={() => setCorrection(null)}
+        />
+      )}
     </BottomSheet>
   );
 }

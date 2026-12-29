@@ -54,6 +54,7 @@ type NarrationReading =
   /** `errorMessage` says why the last attempt failed. */
   | { phase: 'idle'; errorMessage: string | null }
   | { phase: 'reading' }
+  | { phase: 'nothing-heard' }
   /** The plays are in the live game, which is still being written to disk. */
   | { phase: 'saving' };
 
@@ -70,6 +71,7 @@ interface PendingNarrationsState {
   deletePendingNarration: (id: string) => void;
   holdPlay: (id: string, intent: HeldPlayIntent) => void;
   undoHeldPlay: (id: string) => void;
+  markPlaysChecked: (actionIds: string[]) => void;
   /** Deletes their recordings too. */
   clearReadNarrations: () => void;
 }
@@ -150,12 +152,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             }
 
             if (events.length === 0) {
-              set({
-                reading: {
-                  phase: 'idle',
-                  errorMessage: 'No plays were heard. Your recording is saved.',
-                },
-              });
+              set({ reading: { phase: 'nothing-heard' } });
               return;
             }
 
@@ -186,16 +183,20 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               return;
             }
 
+            const { steps, identifiedActionIds } = record;
+            set((state) => {
+              state.reading = { phase: 'saving' };
+              state.readNarrations.push({ id, pointId, audioFileName, waveform, steps });
+            });
+            get().markPlaysChecked(identifiedActionIds);
             const { readNarrations } = get();
             const clearNarrations = readNarrations.filter(
-              (narration) => countPlaysToCheck(narration) === 0,
+              (narration) => narration.id !== id && countPlaysToCheck(narration) === 0,
             );
             set({
-              reading: { phase: 'saving' },
-              readNarrations: [
-                ...readNarrations.filter((narration) => !clearNarrations.includes(narration)),
-                { id, pointId, audioFileName, waveform, steps: record.steps },
-              ],
+              readNarrations: readNarrations.filter(
+                (narration) => !clearNarrations.includes(narration),
+              ),
             });
             deleteRecordings(clearNarrations);
             try {
@@ -216,6 +217,17 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           holdPlay: (id, intent) => setHeldPlay(id, { intent, tappedAt: Date.now() }),
 
           undoHeldPlay: (id) => setHeldPlay(id, undefined),
+
+          markPlaysChecked: (actionIds) => {
+            set((state) => {
+              state.readNarrations
+                .flatMap(({ steps }) => steps)
+                .filter(({ actionId }) => actionId != null && actionIds.includes(actionId))
+                .forEach((step) => {
+                  step.note = null;
+                });
+            });
+          },
 
           clearReadNarrations: () => {
             const { readNarrations } = get();

@@ -60,12 +60,14 @@ type NarrationStepKind =
 export interface NarrationStep {
   kind: NarrationStepKind;
   label: string;
-  /** Why the step needs a look; null when it was heard clearly and fits the game. */
+  /** Why the step needs a look; null when it was clear, or once the user has fixed it. */
   note: string | null;
   /** Where in the recording it was said; null for the held play, which was tapped. */
   saidAtSeconds: number | null;
   /** The action it became in the game; null for a rejected one. */
   actionId: string | null;
+  /** Who a throwaway was meant for, which the game does not keep. */
+  intendedReceiverId?: string;
 }
 
 export type HeldPlayIntent = Extract<
@@ -96,6 +98,8 @@ export interface NarratedPointWriteContext {
 
 export interface NarratedPointWriteResult {
   steps: NarrationStep[];
+  /** Actions whose unknown player these events named, some of them from an earlier recording. */
+  identifiedActionIds: string[];
   undoEntries: ActionUndoEntry[];
   isHalftimeBreakActive: boolean;
 }
@@ -110,6 +114,7 @@ const REJECTION_NOTES: Record<CaptureIntentRejection, string> = {
 };
 
 const MISSING_PLAYER_NOTE = 'Player not named or not on the field';
+const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 const MISSING_THROWER_NOTE = 'Not clear who threw it';
 
 function getThrowResult(result: NarratedResult): ThrowResult | null {
@@ -142,32 +147,32 @@ export const withHuck = (label: string, isHuck: boolean) => (isHuck ? `${label} 
 
 interface NarratedPlay {
   label: string;
-  /** Null when the play needs a player who was not named. */
-  intent: CaptureIntent | null;
+  /** Has the unknown player where nobody was named. */
+  intent: CaptureIntent;
 }
 
 function planOurPlay(
-  result: NarratedResult,
+  result: Exclude<NarratedResult, 'pressure'>,
   thrower: PlayerRef,
   receiver: PlayerRef | null,
   nameOf: NameOf,
 ): NarratedPlay {
+  const catcher = receiver ?? UNKNOWN_PLAYER;
   const throwerName = nameOf(thrower);
-  const receiverName = nameOf(receiver);
+  const receiverName = nameOf(catcher);
   const pass = `${throwerName} → ${receiverName}`;
 
   switch (result) {
     case 'pickup':
       return { label: `${throwerName} picks up`, intent: { kind: 'pickup', player: thrower } };
     case 'complete':
-      return { label: pass, intent: receiver && { kind: 'pass', receiver } };
+      return { label: pass, intent: { kind: 'pass', receiver: catcher } };
     case 'goal':
-      return { label: `Goal: ${pass}`, intent: receiver && { kind: 'goal', scorer: receiver } };
+      return { label: `Goal: ${pass}`, intent: { kind: 'goal', scorer: catcher } };
     case 'drop':
-      return { label: `${receiverName} drops it`, intent: receiver && { kind: 'drop', receiver } };
+      return { label: `${receiverName} drops it`, intent: { kind: 'drop', receiver: catcher } };
     case 'fifty-fifty':
-      return { label: `50/50: ${pass}`, intent: receiver && { kind: 'fifty-fifty', receiver } };
-    case 'pressure':
+      return { label: `50/50: ${pass}`, intent: { kind: 'fifty-fifty', receiver: catcher } };
     case 'throwaway': {
       const intended = receiver == null ? '' : ` to ${receiverName}`;
       return { label: `${throwerName} throwaway${intended}`, intent: { kind: 'throwaway' } };
@@ -191,7 +196,8 @@ function planOpponentPlay(
   defender: PlayerRef | null,
   nameOf: NameOf,
 ): NarratedPlay {
-  const defenderName = nameOf(defender);
+  const creditedPlayer = defender ?? UNKNOWN_PLAYER;
+  const defenderName = nameOf(creditedPlayer);
 
   switch (result) {
     case 'goal':
@@ -201,11 +207,14 @@ function planOpponentPlay(
     case 'throwaway':
       return { label: 'Opponent turnover', intent: { kind: 'anonymous-opponent-turnover' } };
     case 'block':
-      return { label: `${defenderName} block`, intent: defender && { kind: 'block', defender } };
+      return {
+        label: `${defenderName} block`,
+        intent: { kind: 'block', defender: creditedPlayer },
+      };
     case 'pressure':
       return {
         label: `${defenderName} pressure`,
-        intent: defender && { kind: 'pressure', defender },
+        intent: { kind: 'pressure', defender: creditedPlayer },
       };
     case 'stall':
       return defender == null
@@ -214,22 +223,33 @@ function planOpponentPlay(
     case 'callahan':
       return {
         label: `Callahan: ${defenderName}`,
-        intent: defender && { kind: 'callahan', scorer: defender },
+        intent: { kind: 'callahan', scorer: creditedPlayer },
       };
     default:
       return assertNever(result, 'Unsupported narrated result');
   }
 }
 
-/** What a throw already in the game is called, in the words used for a narrated one. */
-export function getEndingLabel(ending: EndingThrow, isOurs: boolean, nameOf: NameOf): string {
-  const { thrower, toPlayer = null, defender = null, splitAttribution, details } = ending;
-  const result = splitAttribution ? 'fifty-fifty' : ending.result;
-  const { label } = isOurs
-    ? planOurPlay(result, thrower, toPlayer, nameOf)
-    : // The game saves the scorer of our Callahan as the receiver.
-      planOpponentPlay(result, defender ?? toPlayer, nameOf);
+/** Names nobody, because our players are listed next to it. */
+const OUR_ENDING_LABELS: Record<EndingThrow['result'], string> = {
+  goal: 'Goal',
+  drop: 'Drop',
+  throwaway: 'Throwaway',
+  block: 'Opponent block',
+  pressure: 'Opponent pressure',
+  stall: 'Stall',
+  callahan: 'Opponent Callahan',
+};
+
+export function getOurEndingLabel({ result, splitAttribution, details }: EndingThrow): string {
+  const label = splitAttribution ? '50/50' : OUR_ENDING_LABELS[result];
   return withHuck(label, details?.type === 'huck');
+}
+
+export function getOpponentEndingLabel(ending: EndingThrow, nameOf: NameOf): string {
+  // The game saves the scorer of our Callahan as the receiver.
+  const player = ending.defender ?? ending.toPlayer ?? null;
+  return planOpponentPlay(ending.result, player, nameOf).label;
 }
 
 /**
@@ -243,6 +263,7 @@ export function applyNarratedPoint(
 ): NarratedPointWriteResult {
   const steps: NarrationStep[] = [];
   const undoEntries: ActionUndoEntry[] = [];
+  const identifiedActionIds: string[] = [];
   let isHalftimeBreakActive = false;
   let saidAt = input.recordingStartedAt;
 
@@ -305,11 +326,18 @@ export function applyNarratedPoint(
         getEligibleThrowTypes(throwResult).includes('huck');
       const isHuck = event.huck && canBeHuck;
       if (isHuck) markAsHuck(outcome.actionId);
+      const isPlayerMissing = Object.values<unknown>(intent).includes(UNKNOWN_PLAYER);
+      const defaultNote = isPlayerMissing ? MISSING_PLAYER_NOTE : 'Not heard clearly';
+      const isUnclear = isPlayerMissing || event.confidence === 'low';
+      const intendedReceiver = intent.kind === 'throwaway' ? findPlayer(event.receiver) : null;
       addStep({
         kind: 'recorded',
         label: withHuck(label, isHuck),
-        note: event.confidence === 'low' ? (event.note ?? 'Not heard clearly') : null,
+        note: isUnclear ? (event.note ?? defaultNote) : null,
         actionId: outcome.actionId,
+        ...(intendedReceiver?.refType === 'participant' && {
+          intendedReceiverId: intendedReceiver.participantId,
+        }),
       });
     };
     const addMissingPlay = (label: string, intent: CaptureIntent) => {
@@ -327,6 +355,25 @@ export function applyNarratedPoint(
     const ensureWeHaveDisc = () =>
       ourTeamHasDisc() ||
       addMissingPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
+    /**
+     * Whoever is named with the disc next is who an unknown holder was, unless they threw it to
+     * that holder. Returns whether the holder was identified.
+     */
+    const identifyUnknownHolder = (player: PlayerRef): boolean => {
+      if (getHolder()?.refType !== 'unknown') return false;
+      const lastPlay = getLivePlayState(game).possession?.actions.findLast(
+        ({ kind }) => kind === 'disc_pickup' || kind === 'throw',
+      );
+      if (lastPlay?.kind === 'disc_pickup') {
+        lastPlay.player = player;
+      } else if (lastPlay?.kind === 'throw' && !isSamePlayerRef(lastPlay.thrower, player)) {
+        lastPlay.toPlayer = player;
+      } else {
+        return false;
+      }
+      identifiedActionIds.push(lastPlay.id);
+      return true;
+    };
     const ensureHolderIs = (thrower: PlayerRef) => {
       if (!ensureWeHaveDisc()) return false;
       const currentHolder = getHolder();
@@ -334,6 +381,7 @@ export function applyNarratedPoint(
         return addMissingPlay(`${nameOf(thrower)} picks up`, { kind: 'pickup', player: thrower });
       }
       if (isSamePlayerRef(currentHolder, thrower)) return true;
+      if (identifyUnknownHolder(thrower)) return true;
       return addMissingPlay(`${nameOf(currentHolder)} → ${nameOf(thrower)}`, {
         kind: 'pass',
         receiver: thrower,
@@ -343,8 +391,10 @@ export function applyNarratedPoint(
     const replayOpponentPlay = () => {
       // The opponent's passes are not tracked.
       if (event.result === 'pickup' || event.result === 'complete') return;
-      const play = planOpponentPlay(event.result, findPlayer(event.defender), nameOf);
-      if (play.intent == null) return rejectPlay(play.label, MISSING_PLAYER_NOTE);
+      const defender = findPlayer(event.defender);
+      // Only a player we know can be credited with pressure.
+      const result = event.result === 'pressure' && defender == null ? 'throwaway' : event.result;
+      const play = planOpponentPlay(result, defender, nameOf);
       if (ourTeamHasDisc()) return rejectPlay(play.label, REJECTION_NOTES['possession-over']);
       recordPlay(play.label, play.intent);
     };
@@ -352,11 +402,10 @@ export function applyNarratedPoint(
     const replayOurPlay = () => {
       // The opponent's pressure is not tracked, so the throw counts as our throwaway.
       const result = event.result === 'pressure' ? 'throwaway' : event.result;
-      const thrower = event.thrower == null ? getHolder() : findPlayer(event.thrower);
+      const namedThrower = event.thrower == null ? getHolder() : findPlayer(event.thrower);
+      const thrower = namedThrower ?? UNKNOWN_PLAYER;
       const receiver = findPlayer(event.receiver);
-      const play = planOurPlay(result, thrower ?? { refType: 'unknown' }, receiver, nameOf);
-      if (thrower == null || play.intent == null)
-        return rejectPlay(play.label, MISSING_PLAYER_NOTE);
+      const play = planOurPlay(result, thrower, receiver, nameOf);
 
       // An unnamed thrower is taken to be the holder, who can also be the named receiver.
       const isThrowerTheReceiver = receiver != null && isSamePlayerRef(thrower, receiver);
@@ -366,7 +415,7 @@ export function applyNarratedPoint(
       const currentHolder = getHolder();
       if (result === 'pickup' && currentHolder != null) {
         // Naming the holder again, as after a stoppage, changes nothing.
-        if (isSamePlayerRef(currentHolder, thrower)) return;
+        if (isSamePlayerRef(currentHolder, thrower) || identifyUnknownHolder(thrower)) return;
         return rejectPlay(play.label, `${nameOf(currentHolder)} already has the disc`);
       }
 
@@ -408,5 +457,5 @@ export function applyNarratedPoint(
     }
   }
 
-  return { steps, undoEntries, isHalftimeBreakActive };
+  return { steps, identifiedActionIds, undoEntries, isHalftimeBreakActive };
 }

@@ -78,6 +78,14 @@ describe('removing a catch', () => {
     ]);
   });
 
+  it('gives the disc back when the last player of an open possession is removed', () => {
+    const game = makeGame((scenario) =>
+      scenario.complete(participantRef('blair')).complete(participantRef('casey')),
+    );
+
+    expect(removeLastTouchOf(game, 'casey')).toEqual(['alex picks up', 'alex → blair: complete']);
+  });
+
   it('has the next player pick up when the first is removed', () => {
     expect(removeLastTouchOf(makeGoal(), 'alex')).toEqual([
       'blair picks up',

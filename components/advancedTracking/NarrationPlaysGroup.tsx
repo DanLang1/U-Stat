@@ -9,6 +9,7 @@ import { useNarrationPlayback } from '@/hooks/advancedTracking/useNarrationPlayb
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import { getHeardRows } from '@/lib/advancedTracking/narration/heardPossessions';
 import { getWaveformParts } from '@/lib/advancedTracking/narration/waveform';
+import type { PossessionCorrection } from '@/lib/advancedTracking/possessionCorrections';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import type { ReadNarration } from '@/store/advancedTracking/pendingNarrationsStore';
 import { Fonts } from '@/theme/theme';
@@ -19,14 +20,21 @@ const LEAD_SECONDS = 0.6;
 interface NarrationPlaysGroupProps {
   game: AdvancedTrackedGame;
   narration: ReadNarration;
-  /** Null when there is no other recording to tell it from. */
+  /** Null when it is clear which point the recording is from. */
   title: string | null;
   /** Called before playback starts, with a way to stop it. */
   onPlay: (stop: () => void) => void;
+  onEdit: (correction: PossessionCorrection) => void;
 }
 
 /** What was heard in one recording, which can be played back. */
-export function NarrationPlaysGroup({ game, narration, title, onPlay }: NarrationPlaysGroupProps) {
+export function NarrationPlaysGroup({
+  game,
+  narration,
+  title,
+  onPlay,
+  onEdit,
+}: NarrationPlaysGroupProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
@@ -60,9 +68,11 @@ export function NarrationPlaysGroup({ game, narration, title, onPlay }: Narratio
         row.kind === 'possession' ? (
           <NarrationPossessionRow
             key={row.possessionId}
+            game={game}
             possession={row}
             playingSaidAt={playingSaidAt}
             onPlay={playPart}
+            onEdit={onEdit}
           />
         ) : (
           <NarrationRejectedPlay

@@ -87,7 +87,7 @@ describe('getHeardRows', () => {
     expect(getHeardRows(game, steps)).toMatchObject([
       {
         ending: {
-          text: 'Blair throwaway',
+          text: 'Throwaway',
           tone: 'danger',
           saidAtSeconds: 4,
           needsCheck: true,
@@ -101,7 +101,7 @@ describe('getHeardRows', () => {
       { ending: { text: 'Casey block', tone: 'muted', saidAtSeconds: 6 }, players: [] },
       {
         ending: {
-          text: 'Goal: Casey → Dana',
+          text: 'Goal',
           tone: 'success',
           saidAtSeconds: 8,
           needsCheck: true,
@@ -116,10 +116,10 @@ describe('getHeardRows', () => {
   });
 
   it.each<[string, NarratedEvent]>([
-    ['50/50: Alex → Blair', heard({ result: 'fifty-fifty', thrower: 'Alex', receiver: 'Blair' })],
+    ['50/50', heard({ result: 'fifty-fifty', thrower: 'Alex', receiver: 'Blair' })],
     ['Opponent block (huck)', heard({ result: 'block', thrower: 'Alex', huck: true })],
-    ['Alex stalled', heard({ result: 'stall', thrower: 'Alex' })],
-    ['Alex throws an opponent Callahan', heard({ result: 'callahan', thrower: 'Alex' })],
+    ['Stall', heard({ result: 'stall', thrower: 'Alex' })],
+    ['Opponent Callahan', heard({ result: 'callahan', thrower: 'Alex' })],
   ])('calls our lost possession "%s"', (label, turnover) => {
     const { game, steps } = narrate([heard({ result: 'pickup', thrower: 'Alex' }), turnover]);
 
@@ -156,23 +156,43 @@ describe('getHeardRows', () => {
 
     expect(getHeardRows(game, steps)).toMatchObject([
       {
-        ending: { text: 'Blair drops it', saidAtSeconds: 5 },
+        ending: { text: 'Drop', saidAtSeconds: 5 },
         players: [{ text: 'Alex' }, { text: 'Blair', saidAtSeconds: 2 }],
       },
     ]);
   });
 
+  it('shows only the part of a possession that the recording said', () => {
+    const { game, steps } = narrate([
+      heard({ result: 'pickup', thrower: 'Alex', atSeconds: 1 }),
+      heard({ result: 'complete', thrower: 'Alex', receiver: 'Blair', atSeconds: 2 }),
+      heard({ result: 'complete', thrower: 'Blair', receiver: 'Casey', atSeconds: 3 }),
+      heard({ result: 'goal', thrower: 'Casey', receiver: 'Dana', atSeconds: 4 }),
+    ]);
+
+    expect(getTexts(game, steps.slice(0, 2))).toEqual([[undefined, 'Alex', 'Blair']]);
+    const [rest] = getHeardRows(game, steps.slice(2));
+    expect(rest).toMatchObject({
+      ending: { text: 'Goal' },
+      players: [
+        { text: 'Blair', saidAtSeconds: 3 },
+        { text: 'Casey', saidAtSeconds: 3 },
+        { text: 'Dana', saidAtSeconds: 4 },
+      ],
+    });
+  });
+
   it('keeps a rejected play after the possession it was said in', () => {
     const { game, steps } = narrate([
       heard({ result: 'pickup', thrower: 'Alex' }),
-      heard({ result: 'complete', thrower: 'Alex', receiver: 'Zed' }),
+      heard({ side: 'opponent', result: 'block', defender: 'Blair' }),
       heard({ result: 'throwaway', thrower: 'Alex' }),
       heard({ side: 'opponent', result: 'throwaway' }),
     ]);
 
     expect(getTexts(game, steps)).toEqual([
-      ['Alex throwaway', 'Alex'],
-      'Alex → Unknown',
+      ['Throwaway', 'Alex'],
+      'Blair block',
       ['Opponent turnover'],
     ]);
   });
@@ -195,13 +215,34 @@ describe('a game changed after it was narrated', () => {
     ).game;
 
     expect(getHeardRows(fixed, steps).at(-1)).toMatchObject({
-      ending: { text: 'Goal: Dana → Blair' },
+      ending: { text: 'Goal' },
       players: [
         { text: 'Casey', saidAtSeconds: 7 },
         { text: 'Dana', saidAtSeconds: null },
         { text: 'Blair', saidAtSeconds: 8 },
       ],
     });
+  });
+
+  it('keeps the thrower when a pass is added where two recordings meet', () => {
+    const { game, steps } = narrate([
+      heard({ result: 'complete', thrower: 'Alex', receiver: 'Blair', atSeconds: 1 }),
+      heard({ result: 'complete', thrower: 'Blair', receiver: 'Casey', atSeconds: 3 }),
+    ]);
+    const { point, possession, touches } = getCorrectableAdvancedTouchSegments(game).at(-1)!;
+
+    const fixed = addMissedPass(
+      game,
+      {
+        pointId: point.id,
+        possessionId: possession.id,
+        touchId: touches[1].touchId,
+        participantId: 'dana',
+      },
+      'missed-pass',
+    ).game;
+
+    expect(getTexts(fixed, steps.slice(-1))).toEqual([[undefined, 'Blair', 'Dana', 'Casey']]);
   });
 
   it('follows a corrected turnover and a removed catch', () => {
@@ -225,7 +266,7 @@ describe('a game changed after it was narrated', () => {
       participantId: 'blair',
     }).game;
 
-    expect(getTexts(fixed, steps)).toEqual([['Dana drops it', 'Alex', 'Casey', 'Dana']]);
+    expect(getTexts(fixed, steps)).toEqual([['Drop', 'Alex', 'Casey', 'Dana']]);
     expect(getHeardRows(fixed, steps)).toMatchObject([{ ending: { saidAtSeconds: 6 } }]);
   });
 

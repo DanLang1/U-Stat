@@ -578,7 +578,7 @@ describe('advanced touch correction domain', () => {
     expect(segment.touches[0].eligibleParticipants.map((p) => p.id)).not.toContain('Home-1');
   });
 
-  it('excludes a possession that is not over', () => {
+  it('corrects who has the disc in an open possession', () => {
     const point = chainPoint();
     point.possessions[0].actions = [
       {
@@ -594,7 +594,17 @@ describe('advanced touch correction domain', () => {
     ];
     const game = makeGame(point, { status: 'in_progress' });
 
-    expect(getCorrectableAdvancedTouchSegments(game)).toEqual([]);
+    const [segment] = getCorrectableAdvancedTouchSegments(game);
+    const corrected = correctAdvancedTouch(game, {
+      pointId: point.id,
+      possessionId: segment.possession.id,
+      touchId: segment.touches.at(-1)!.touchId,
+      participantId: 'Home-6',
+    });
+
+    expect(corrected.points[0].possessions[0].actions.at(-1)).toMatchObject({
+      toPlayer: ref('Home-6'),
+    });
     expect(getCorrectableAdvancedStandaloneContexts(game)).toEqual([]);
   });
 

@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import type { AdvancedTouchOccurrence } from '@/lib/advancedTracking/advancedTouchCorrectionUtils';
+import { canAddPassAfter } from '@/lib/advancedTracking/missedPassUtils';
 import { getParticipantNameFromRef } from '@/lib/advancedTracking/participantUtils';
 import type { Participant } from '@/lib/advancedTracking/types';
 import { Fonts } from '@/theme/theme';
@@ -58,13 +59,15 @@ export function AdvancedTouchCorrectionTouchSequence({
                 isSaving={isSaving}
                 onPress={() => onSelectTouch(touch)}
               />
-              <AddMissedPassButton
-                testID={`add-missed-pass-${touch.touchId}`}
-                throwerName={getParticipantNameFromRef(touch.currentRef, participants)}
-                isSelected={isAddingHere}
-                disabled={isSaving}
-                onPress={() => onAddPassAfter(touch)}
-              />
+              {canAddPassAfter(touch) && (
+                <AddMissedPassButton
+                  testID={`add-missed-pass-${touch.touchId}`}
+                  throwerName={getParticipantNameFromRef(touch.currentRef, participants)}
+                  isSelected={isAddingHere}
+                  disabled={isSaving}
+                  onPress={() => onAddPassAfter(touch)}
+                />
+              )}
               {isAddingHere && selectedParticipant != null && (
                 <AddedCatcherChip name={selectedParticipant.name} />
               )}

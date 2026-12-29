@@ -1,6 +1,6 @@
 import { NarrationStatusBar } from '@/components/advancedTracking/NarrationStatusBar';
 import { useAlert } from '@/components/ui/AlertProvider';
-import { getHeldPlayLabel } from '@/lib/advancedTracking/narration/narratedEvents';
+import { useConfirmDeleteNarration } from '@/hooks/advancedTracking/useConfirmDeleteNarration';
 import {
   type PendingNarration,
   useTrackedPendingNarrationsStore,
@@ -13,8 +13,8 @@ interface NarrationUnreadStatusProps {
 /** A recording being read, or one that could not be and is waiting to be read again or deleted. */
 export function NarrationUnreadStatus({ narration }: NarrationUnreadStatusProps) {
   const { showAlert } = useAlert();
-  const { reading, readPendingNarration, deletePendingNarration } =
-    useTrackedPendingNarrationsStore();
+  const { reading, readPendingNarration } = useTrackedPendingNarrationsStore();
+  const confirmDelete = useConfirmDeleteNarration(narration);
 
   if (reading.phase !== 'idle') {
     return <NarrationStatusBar kind="busy" label="Reading your recording" />;
@@ -22,20 +22,6 @@ export function NarrationUnreadStatus({ narration }: NarrationUnreadStatusProps)
 
   const message = reading.errorMessage ?? "Your last recording hasn't been read yet.";
 
-  const confirmDelete = () => {
-    showAlert({
-      title: 'Delete this recording?',
-      message: getDeleteMessage(narration),
-      buttons: [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete recording',
-          style: 'destructive',
-          onPress: () => deletePendingNarration(narration.id),
-        },
-      ],
-    });
-  };
   const showOptions = () => {
     showAlert({
       title: 'Recording not read',
@@ -48,9 +34,4 @@ export function NarrationUnreadStatus({ narration }: NarrationUnreadStatusProps)
   };
 
   return <NarrationStatusBar kind="warning" label={message} onPress={showOptions} />;
-}
-
-function getDeleteMessage({ heldPlay, activePlayers }: PendingNarration): string {
-  if (heldPlay == null) return "Its plays won't be saved.";
-  return `Its plays and your tap (${getHeldPlayLabel(heldPlay, activePlayers)}) won't be saved.`;
 }

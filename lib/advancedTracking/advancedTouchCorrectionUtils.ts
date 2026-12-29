@@ -67,7 +67,6 @@ export interface AdvancedTouchCorrectionSegment {
   possession: PointPossession;
   sideId: string;
   touches: AdvancedTouchOccurrence[];
-  terminalActionId?: string;
 }
 
 export interface AdvancedStandaloneCorrectionContext {
@@ -224,11 +223,8 @@ function buildSegmentsForPossession(
   let current: AdvancedTouchCorrectionSegment | null = null;
   let invalid = false;
 
-  const finish = (terminalActionId?: string) => {
-    if (current != null && !invalid && terminalActionId != null) {
-      current.terminalActionId = terminalActionId;
-      segments.push(current);
-    }
+  const finish = () => {
+    if (current != null && !invalid) segments.push(current);
     current = null;
     invalid = false;
   };
@@ -264,7 +260,7 @@ function buildSegmentsForPossession(
             ),
           ],
         };
-        finish(action.id);
+        finish();
       }
       continue;
     }
@@ -304,7 +300,7 @@ function buildSegmentsForPossession(
         occurrence(game, point, possession.sideId, 'terminal-receiver', action.id, action.toPlayer),
       );
     }
-    finish(action.id);
+    finish();
   }
 
   finish();
@@ -339,7 +335,7 @@ const isCorrectableTouch = (touch: AdvancedTouchOccurrence) =>
     touch.eligibleParticipants,
   );
 
-/** Enumerates editable continuous disc-holder segments in possessions that are over. */
+/** Enumerates editable continuous disc-holder segments, including the live possession's. */
 export function getCorrectableAdvancedTouchSegments(
   game: AdvancedTrackedGame,
 ): AdvancedTouchCorrectionSegment[] {

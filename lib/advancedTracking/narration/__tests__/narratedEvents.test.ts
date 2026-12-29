@@ -8,6 +8,7 @@ import {
   ADVANCED_TEST_PARTICIPANTS,
   createAdvancedGameScenario,
   participantRef,
+  UNKNOWN_PLAYER,
   UNTRACKED_PLAYER,
 } from '@/test/fixtures/advancedGameBuilder';
 
@@ -42,8 +43,9 @@ function narrate(
 ) {
   let nextId = 0;
   let steps: NarrationStep[] = [];
+  let identifiedActionIds: string[] = [];
   const narratedGame = produce(game, (draft) => {
-    steps = applyNarratedPoint(
+    ({ steps, identifiedActionIds } = applyNarratedPoint(
       draft,
       {
         events,
@@ -55,11 +57,11 @@ function narrate(
         newId: () => `narrated-${(nextId += 1)}`,
         capTiming: { softCapAtMinutes: 75, hardCapAtMinutes: 90 },
       },
-    ).steps;
+    ));
   });
   const point = narratedGame.points.at(-1);
   if (point == null) throw new Error('The scenario has no point.');
-  return { steps, possessions: point.possessions };
+  return { steps, identifiedActionIds, possessions: point.possessions };
 }
 
 function arrangeReceivedPull() {
@@ -304,15 +306,105 @@ describe('applyNarratedPoint', () => {
     const { steps, possessions } = narrate(arrangeReceivedPull(), [
       heard({ result: 'pickup', thrower: 'Alex' }),
       heard({ side: 'opponent', result: 'block', defender: 'Blair' }),
-      heard({ result: 'complete', thrower: 'Alex', receiver: 'Zed' }),
     ]);
 
     expect(steps.map((step) => [step.kind, step.note])).toEqual([
       ['recorded', null],
       ['rejected', 'The opponent does not have the disc'],
-      ['rejected', 'Player not named or not on the field'],
     ]);
     expect(possessions[0].actions).toHaveLength(2);
+  });
+
+  it('saves plays by someone who is not on the field, for the user to say who it was', () => {
+    const note = 'Zed is not on the field';
+    const { steps, possessions } = narrate(arrangeReceivedPull(), [
+      heard({ result: 'pickup', confidence: 'low', note }),
+      heard({ result: 'complete', receiver: 'Blair' }),
+      heard({ result: 'complete', thrower: 'Blair', confidence: 'low', note }),
+      heard({ result: 'throwaway' }),
+      heard({ side: 'opponent', result: 'block', confidence: 'low', note }),
+      heard({ result: 'pickup', thrower: 'Alex' }),
+      heard({ result: 'goal', thrower: 'Alex' }),
+    ]);
+
+    expect(steps.map((step) => [step.kind, step.label, step.note])).toEqual([
+      ['recorded', 'Unknown picks up', note],
+      ['recorded', 'Unknown → Blair', null],
+      ['recorded', 'Blair → Unknown', note],
+      ['recorded', 'Unknown throwaway', null],
+      ['recorded', 'Unknown block', note],
+      ['recorded', 'Alex picks up', null],
+      ['recorded', 'Goal: Alex → Unknown', 'Player not named or not on the field'],
+    ]);
+    expect(possessions.at(-1)?.actions.at(-1)).toMatchObject({
+      result: 'goal',
+      toPlayer: UNKNOWN_PLAYER,
+    });
+  });
+
+  describe('while an unknown player has the disc', () => {
+    const passToUnknown = [
+      heard({ result: 'pickup', thrower: 'Alex' }),
+      heard({ result: 'complete', thrower: 'Alex' }),
+    ];
+    const describeThrows = ({ possessions }: ReturnType<typeof narrate>) =>
+      possessions[0].actions.flatMap((action) =>
+        action.kind === 'throw' ? [[action.thrower, action.toPlayer]] : [],
+      );
+
+    it('takes the next player named with it to be the unknown one', () => {
+      const thrown = narrate(arrangeReceivedPull(), [
+        ...passToUnknown,
+        heard({ result: 'complete', thrower: 'Blair', receiver: 'Casey' }),
+      ]);
+      // A new recording has the first player it names pick the disc up.
+      const pickedUp = narrate(arrangeReceivedPull(), [
+        ...passToUnknown,
+        heard({ result: 'pickup', thrower: 'Blair' }),
+        heard({ result: 'complete', thrower: 'Blair', receiver: 'Casey' }),
+      ]);
+
+      const throws = [
+        [participantRef('alex'), participantRef('blair')],
+        [participantRef('blair'), participantRef('casey')],
+      ];
+      expect(describeThrows(thrown)).toEqual(throws);
+      expect(describeThrows(pickedUp)).toEqual(throws);
+      const passId = thrown.possessions[0].actions[2].id;
+      expect(thrown.identifiedActionIds).toEqual([passId]);
+      expect(pickedUp.identifiedActionIds).toEqual([passId]);
+    });
+
+    it('adds a pass back when the player who threw it to them has it again', () => {
+      const { steps, identifiedActionIds } = narrate(arrangeReceivedPull(), [
+        ...passToUnknown,
+        heard({ result: 'complete', thrower: 'Alex', receiver: 'Blair' }),
+      ]);
+
+      expect(identifiedActionIds).toEqual([]);
+      expect(steps.slice(-2).map((step) => [step.kind, step.label])).toEqual([
+        ['added', 'Unknown → Alex'],
+        ['recorded', 'Alex → Blair'],
+      ]);
+    });
+  });
+
+  it('saves pressure by someone who is not on the field as an opponent turnover', () => {
+    const { steps } = narrate(arrangeReceivedPull(), [
+      heard({ result: 'throwaway', thrower: 'Alex' }),
+      heard({
+        side: 'opponent',
+        result: 'pressure',
+        confidence: 'low',
+        note: 'Zed is not on the field',
+      }),
+    ]);
+
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'recorded',
+      label: 'Opponent turnover',
+      note: 'Zed is not on the field',
+    });
   });
 
   it('credits our thrower when the opponent blocks a throw nobody said was caught', () => {

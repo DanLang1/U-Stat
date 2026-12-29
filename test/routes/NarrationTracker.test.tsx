@@ -1,11 +1,13 @@
-import { act, screen, userEvent } from '@testing-library/react-native';
+import { act, screen, userEvent, within } from '@testing-library/react-native';
 import { BackHandler } from 'react-native';
 
 import TrackerScreen from '@/app/(main)/advanced-tracking/tracker';
 import type { NarratedEvent } from '@/lib/advancedTracking/narration/narratedEvents';
+import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useGameSessionStore } from '@/store/gameSessionStore';
 import { jsonResponse } from '@/test/fetch';
+import { participantRef } from '@/test/fixtures/advancedGameBuilder';
 import { arrangeAdvancedPickupGame } from '@/test/fixtures/domain';
 import { resetAllStores } from '@/test/fixtures/resetStores';
 import { audioPlayer } from '@/test/mocks/expoAudio';
@@ -61,10 +63,24 @@ function holdServerAnswer() {
   return (events: NarratedEvent[]) => act(async () => answer(jsonResponse({ events })));
 }
 
+const { now: getRealTime } = Date;
+
+/** A recording stopped right away counts as an accidental tap. */
+function letTimePass() {
+  const offsetMs = Date.now() - getRealTime() + 5000;
+  jest.spyOn(Date, 'now').mockImplementation(() => getRealTime() + offsetMs);
+}
+
+async function recordAndStop() {
+  await user.press(screen.getByRole('button', { name: 'Record' }));
+  const stopButton = await screen.findByRole('button', { name: 'Stop' });
+  letTimePass();
+  await user.press(stopButton);
+}
+
 async function recordPossession() {
   await renderScreen(<TrackerScreen />);
-  await user.press(screen.getByRole('button', { name: 'Record' }));
-  await user.press(await screen.findByRole('button', { name: 'Stop' }));
+  await recordAndStop();
 }
 
 const openDefense = async () => user.press(await screen.findByRole('button', { name: 'Defense' }));
@@ -138,7 +154,7 @@ describe('narrating a game', () => {
       }),
     );
     await recordPossession();
-    await user.press(await screen.findByRole('button', { name: '2 plays saved' }));
+    await user.press(await screen.findByRole('button', { name: 'Plays saved' }));
 
     await user.press(screen.getByRole('button', { name: 'Play recording' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(0);
@@ -146,9 +162,227 @@ describe('narrating a game', () => {
 
     await user.press(screen.getByRole('button', { name: 'Blair' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(1.4);
-    await user.press(screen.getByRole('button', { name: 'Blair throwaway' }));
+    await user.press(screen.getByRole('button', { name: 'Throwaway' }));
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(6.4);
     expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
+  });
+
+  it('fixes a player from the list, which leaves nothing to check there', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+
+    await user.press(screen.getByRole('button', { name: 'Edit players' }));
+    const editor = within(screen.getByTestId('advanced-touch-editor'));
+    await user.press(editor.getByText('Blair'));
+    await user.press(editor.getByText('Casey'));
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    expect(await screen.findByRole('button', { name: 'Casey' })).toBeVisible();
+    expect(screen.queryByTestId('advanced-touch-editor')).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Could be Casey/)).not.toBeOnTheScreen();
+    expect(screen.getAllByText('Plays saved')).not.toHaveLength(0);
+  });
+
+  it('lets the user say who caught a pass to someone who is not on the field', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [
+          heardEvent({ receiver: 'Blair' }),
+          heardEvent({ thrower: 'Blair', confidence: 'low', note: 'Zed is not on the field' }),
+        ],
+      }),
+    );
+    await recordPossession();
+    expect(await screen.findByText('Unknown has the disc')).toBeVisible();
+    await user.press(screen.getByRole('button', { name: '1 to check' }));
+    expect(screen.getByText('Blair → Unknown: Zed is not on the field')).toBeVisible();
+
+    await user.press(screen.getByRole('button', { name: 'Edit players' }));
+    const editor = within(screen.getByTestId('advanced-touch-editor'));
+    expect(editor.getAllByRole('button', { name: /^Add a missed pass after/ })).toHaveLength(2);
+    await user.press(editor.getByText('Unknown'));
+    await user.press(editor.getByText('Casey'));
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    expect(await screen.findByRole('button', { name: 'Casey' })).toBeVisible();
+    expect(screen.queryByText(/not on the field/)).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('Casey has the disc')).toBeVisible();
+  });
+
+  it('keeps a play to check when its fix cannot be saved', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+    useSavedAdvancedGamesStore.setState({
+      saveLiveSnapshot: async () => {
+        throw new Error('The disk is full');
+      },
+    });
+
+    await user.press(screen.getByRole('button', { name: 'Edit players' }));
+    const editor = within(screen.getByTestId('advanced-touch-editor'));
+    await user.press(editor.getByText('Blair'));
+    await user.press(editor.getByText('Casey'));
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    expect(await editor.findByText('Could not save the change. Try again.')).toBeVisible();
+    expect(screen.getByText(/Could be Casey/)).toBeOnTheScreen();
+  });
+
+  it('keeps working after a fix takes a recording off the list', async () => {
+    const pause = jest.spyOn(audioPlayer, 'pause');
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [heardEvent({ receiver: 'Blair', confidence: 'low', note: 'Could be Casey' })],
+      }),
+    );
+    await recordPossession();
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+    fetchMock.mockResolvedValue(
+      jsonResponse({ events: [heardEvent({ result: 'throwaway', thrower: 'Blair' })] }),
+    );
+    await recordAndStop();
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+    const sheet = within(screen.getByTestId('narration-heard'));
+    expect(sheet.getAllByRole('button', { name: 'Play recording' })).toHaveLength(2);
+    expect(sheet.queryByText('Point 1')).not.toBeOnTheScreen();
+
+    await user.press(screen.getAllByRole('button', { name: 'Blair' })[0]);
+    await user.press(screen.getAllByRole('button', { name: 'Edit players' })[0]);
+    await user.press(within(screen.getByTestId('advanced-touch-editor')).getByText('Blair'));
+    await user.press(screen.getByTestId('remove-catch'));
+    expect(await screen.findByRole('button', { name: 'Alex' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Play recording' })).toHaveLength(1);
+
+    pause.mockClear();
+    await user.press(screen.getByRole('button', { name: 'Edit players' }));
+    expect(screen.getByTestId('advanced-touch-editor')).toBeVisible();
+    expect(pause).not.toHaveBeenCalled();
+  });
+
+  it('says which point each recording is from once there are several', async () => {
+    const unclear = { confidence: 'low', note: 'Hard to hear' } as const;
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(
+        jsonResponse({ events: [heardEvent({ result: 'goal', receiver: 'Blair', ...unclear })] }),
+      );
+    await recordPossession();
+    expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
+    await act(async () => {
+      const { currentGame, recordPull, recordCaptureIntent } = useAdvancedTrackingStore.getState();
+      const { lines } = currentGame!.points[0];
+      recordPull({ lines, puller: participantRef('alex'), result: 'inbound' });
+      recordCaptureIntent({ kind: 'anonymous-opponent-turnover' });
+    });
+    fetchMock.mockResolvedValue(
+      jsonResponse({ events: [heardEvent({ thrower: 'Alex', receiver: 'Casey', ...unclear })] }),
+    );
+    await recordAndStop();
+
+    await user.press(await screen.findByRole('button', { name: /to check$/ }));
+
+    const sheet = within(screen.getByTestId('narration-heard'));
+    expect(sheet.getByText('Point 1')).toBeVisible();
+    expect(sheet.getByText('Point 2')).toBeVisible();
+  });
+
+  it('changes how a possession ended from the list', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+
+    await user.press(screen.getByRole('button', { name: 'Edit Throwaway' }));
+    await user.press(screen.getByTestId('advanced-turnover-field-result'));
+    await user.press(screen.getByTestId('advanced-turnover-result-stall'));
+    await user.press(screen.getByTestId('advanced-turnover-save'));
+
+    expect(await screen.findByRole('button', { name: 'Stall' })).toBeVisible();
+    expect(screen.queryByText(/Could be Casey/)).not.toBeOnTheScreen();
+  });
+
+  it('leaves an unknown player to check when only the turnover is fixed', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [
+          heardEvent({ thrower: 'Alex', confidence: 'low', note: 'Zed is not on the field' }),
+          heardEvent({ result: 'throwaway', confidence: 'low', note: 'Could also be a drop' }),
+        ],
+      }),
+    );
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: '2 to check' }));
+
+    await user.press(screen.getByRole('button', { name: 'Edit Throwaway' }));
+    await user.press(screen.getByTestId('advanced-turnover-field-result'));
+    await user.press(screen.getByTestId('advanced-turnover-result-stall'));
+    await user.press(screen.getByTestId('advanced-turnover-save'));
+
+    expect(await screen.findByRole('button', { name: 'Stall' })).toBeVisible();
+    expect(screen.getByText('Alex → Unknown: Zed is not on the field')).toBeVisible();
+    expect(screen.queryByText(/Could also be a drop/)).not.toBeOnTheScreen();
+  });
+
+  it('remembers who a throwaway was meant for when it becomes a 50/50', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [heardEvent({ result: 'throwaway', thrower: 'Alex', receiver: 'Dana' })],
+      }),
+    );
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: 'Plays saved' }));
+
+    await user.press(screen.getByRole('button', { name: 'Edit Throwaway' }));
+    await user.press(screen.getByTestId('advanced-turnover-field-result'));
+    await user.press(screen.getByTestId('advanced-turnover-result-fifty-fifty'));
+    await user.press(screen.getByTestId('advanced-turnover-save'));
+
+    expect(await screen.findByRole('button', { name: '50/50' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Dana' })).toBeVisible();
+  });
+
+  it('lets the user listen or start over when no plays were heard', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: [] }));
+    await recordPossession();
+    expect(await screen.findByText('No plays were heard')).toBeVisible();
+
+    await user.press(screen.getByRole('button', { name: 'Listen' }));
+    expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(0);
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+    await user.press(screen.getByRole('button', { name: 'Start over' }));
+    expect(screen.getByRole('button', { name: 'Record' })).toBeEnabled();
+  });
+
+  it('can read a recording again when no plays were heard', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ events: [] }))
+      .mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await recordPossession();
+
+    await user.press(await screen.findByRole('button', { name: 'Read again' }));
+
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+  });
+
+  it('asks before starting over loses a defense tap', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await openDefense();
+    await user.press(screen.getByTestId('defense-opp-goal'));
+    await answerRecording([]);
+
+    await user.press(await screen.findByRole('button', { name: 'Start over' }));
+
+    expect(
+      screen.getByText("Its plays and your tap (Opponent goal) won't be saved."),
+    ).toBeVisible();
+    await user.press(screen.getByText('Delete recording'));
+    expect(screen.getByRole('button', { name: 'Record' })).toBeEnabled();
   });
 
   it('drops a play from the list once it is undone', async () => {
@@ -160,9 +394,9 @@ describe('narrating a game', () => {
       useAdvancedTrackingStore.getState().undoLastOperation();
     });
 
-    await user.press(screen.getByRole('button', { name: '1 play saved' }));
+    await user.press(screen.getByRole('button', { name: 'Plays saved' }));
     expect(screen.getByRole('button', { name: 'Blair' })).toBeVisible();
-    expect(screen.queryByText('Blair throwaway')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Throwaway')).not.toBeOnTheScreen();
   });
 
   it('never shows defense for a recording that ends in our goal', async () => {
@@ -170,12 +404,13 @@ describe('narrating a game', () => {
 
     await recordPossession();
     expect(await screen.findByText('Waiting for plays')).toBeVisible();
+    expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('defense-opp-turn')).not.toBeOnTheScreen();
 
     await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
 
     expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
-    expect(screen.getByText('1 play saved')).toBeVisible();
+    expect(screen.getByText('Plays saved')).toBeVisible();
   });
 
   it('takes a defense tap while the recording is still being read', async () => {
@@ -268,6 +503,7 @@ describe('narrating a game', () => {
     expect(screen.getByTestId('narration-recording')).toBeVisible();
 
     await pressBack();
+    letTimePass();
     await user.press(screen.getAllByText('Stop').at(-1)!);
     expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
     expect(router.dismissTo).not.toHaveBeenCalled();

@@ -23,7 +23,7 @@ Names are only ever our players:
 Set unused name fields to null. huck is true only when the narrator calls the throw a huck (which can be misheard as "hock" or "hook") or deep shot. atSeconds is the time of the phrase where the event was first said. confidence is "low" when you had to guess (garbled words, an inferred event, an unclear name); then note says why in a few words. Otherwise note is null.
 
 Rules:
-- Player names must be copied exactly from the list of players on the field. Map a misheard name to the closest player on the field.
+- Player names must be copied exactly from the list of players on the field. Map a misheard name to the closest player on the field. A name that sounds like none of them belongs to someone who is not playing: keep the play as it was told, but use null for that name, never another player, with low confidence and a note naming them, like "Zed is not on the field".
 - When the player a pass went to is the next one to have or throw the disc, the pass was complete: "Ann to Beth. Beth throws it away" is a complete from Ann to Beth and then a throwaway by Beth.
 - Only the team with the disc can pass or throw. After a throwaway, drop, fifty-fifty, block, pressure or stall the other team has the disc. A player must have the disc to throw it.
 - Whenever our team gains the disc and the narrator does not say who picked it up, the first player named as throwing picked it up: output a pickup for them.

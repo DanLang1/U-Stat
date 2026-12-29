@@ -41,7 +41,7 @@ export function NarrationWaiting({
 
   return (
     <ThemedView testID="narration-waiting" style={styles.container}>
-      <NarrationUnreadStatus narration={narration} />
+      {!isReading && <NarrationUnreadStatus narration={narration} />}
       <TrackerCapBar game={game} />
       <NarrationPointHeader game={game} caption={caption} />
       <NarrationPlayerNames players={activePlayers} color={palette.text} />

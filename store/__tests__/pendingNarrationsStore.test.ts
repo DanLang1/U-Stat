@@ -131,10 +131,7 @@ describe('reading a pending narration', () => {
     await readPendingNarration(id);
 
     const { reading, pendingNarrations } = usePendingNarrationsStore.getState();
-    expect(reading).toEqual({
-      phase: 'idle',
-      errorMessage: 'No plays were heard. Your recording is saved.',
-    });
+    expect(reading).toEqual({ phase: 'nothing-heard' });
     expect(pendingNarrations[0].heldPlay?.intent).toEqual({ kind: 'anonymous-opponent-goal' });
     expect(mockAudioFiles.size).toBe(1);
   });
@@ -206,6 +203,39 @@ describe('reading a pending narration', () => {
 
     expect(useAdvancedTrackingStore.getState().currentGame).toBe(gameBefore);
     expect(usePendingNarrationsStore.getState().pendingNarrations).toHaveLength(1);
+  });
+
+  it('has nothing left to check once a later recording names the unknown player', async () => {
+    const { readPendingNarration } = usePendingNarrationsStore.getState();
+    mockHeardEvents([
+      heard({ thrower: 'Alex', confidence: 'low', note: 'Zed is not on the field' }),
+    ]);
+    addNarration(pointId, 'misnamed');
+    await readPendingNarration('misnamed');
+    mockHeardEvents([heard({ thrower: 'Blair', receiver: 'Casey' })]);
+    addNarration(pointId, 'corrected');
+
+    await readPendingNarration('corrected');
+
+    const { readNarrations } = usePendingNarrationsStore.getState();
+    expect(readNarrations.map(({ id }) => id)).toEqual(['corrected']);
+    expect([...mockAudioFiles]).toEqual(['corrected.m4a']);
+  });
+
+  it('leaves only the plays the user did not fix to check', async () => {
+    mockHeardEvents([
+      heard({ thrower: 'Alex', receiver: 'Blair', confidence: 'low', note: 'Could be Casey' }),
+      heard({ result: 'throwaway', thrower: 'Blair' }),
+      heard({ side: 'opponent', result: 'throwaway', confidence: 'low', note: 'Hard to hear' }),
+    ]);
+    const { id } = addNarration(pointId);
+    await usePendingNarrationsStore.getState().readPendingNarration(id);
+
+    const fixedActionIds = getPossessions()[0].actions.map((action) => action.id);
+    usePendingNarrationsStore.getState().markPlaysChecked(fixedActionIds);
+
+    const [{ steps }] = usePendingNarrationsStore.getState().readNarrations;
+    expect(steps.map(({ note }) => note)).toEqual([null, null, 'Hard to hear']);
   });
 
   it('keeps earlier recordings that still need a check, and drops ones that were clear', async () => {

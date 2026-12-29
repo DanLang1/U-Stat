@@ -19,6 +19,10 @@ export interface MissedPassResult {
   nextActionId: string;
 }
 
+/** After the last touch of an open possession, the next pass is recorded, not missed. */
+export const canAddPassAfter = (touch: AdvancedTouchOccurrence) =>
+  touch.outgoingActionId != null || touch.kind === 'terminal-receiver';
+
 /** The play a pass missed after `touch` goes in front of. */
 const getNextActionId = (touch: AdvancedTouchOccurrence) =>
   touch.outgoingActionId ?? touch.incomingActionId;

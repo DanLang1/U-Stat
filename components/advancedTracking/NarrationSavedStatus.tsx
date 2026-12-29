@@ -5,7 +5,7 @@ import { NarrationPlaysSheet } from '@/components/advancedTracking/NarrationPlay
 import { NarrationStatusBar } from '@/components/advancedTracking/NarrationStatusBar';
 import { getStepsInGame } from '@/lib/advancedTracking/narration/heardPossessions';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
-import { hasItems, pluralize } from '@/lib/utils';
+import { hasItems } from '@/lib/utils';
 import {
   countPlaysToCheck,
   type ReadNarration,
@@ -59,11 +59,9 @@ export function NarrationSavedStatus({ game }: NarrationSavedStatusProps) {
 }
 
 function getLabel(narrations: ReadNarration[]): string {
-  const steps = narrations.flatMap((narration) => narration.steps);
   const toCheckCount = narrations.reduce(
     (count, narration) => count + countPlaysToCheck(narration),
     0,
   );
-  if (toCheckCount > 0) return `${toCheckCount} to check`;
-  return `${steps.length} ${pluralize(steps.length, 'play', 'plays')} saved`;
+  return toCheckCount > 0 ? `${toCheckCount} to check` : 'Plays saved';
 }

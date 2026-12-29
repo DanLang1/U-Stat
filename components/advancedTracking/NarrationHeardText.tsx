@@ -49,6 +49,7 @@ export function NarrationHeardText({
 
 const styles = StyleSheet.create({
   container: {
+    flexShrink: 1,
     paddingVertical: 4,
     paddingHorizontal: 6,
     borderRadius: 7,

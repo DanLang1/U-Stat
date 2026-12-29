@@ -40,6 +40,8 @@ export const STOPWATCH_TICK_MS = 100;
 export const MIN_PLAYED_AT_YEAR = 1968;
 
 export const MAX_NARRATION_SECONDS = 10 * 60;
+/** Anything shorter is an accidental tap. */
+export const MIN_NARRATION_SECONDS = 1;
 
 /** Long enough to upload and read the longest recording on a slow connection. */
 export const NARRATION_READ_TIMEOUT_MS = 2 * 60 * 1000;

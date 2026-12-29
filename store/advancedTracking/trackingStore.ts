@@ -672,6 +672,7 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
 
           const now = Date.now();
           let steps!: NarrationStep[];
+          let identifiedActionIds!: string[];
           set((state) => {
             const result = writeLiveGame(state, now, (liveGame) =>
               applyNarratedPoint(liveGame, input, { newId: generateId, capTiming }),
@@ -681,8 +682,9 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
               setHalftimeBreakActive(state, true);
             }
             steps = result.steps;
+            identifiedActionIds = result.identifiedActionIds;
           });
-          return { steps, saved: persistCurrentLiveGame() };
+          return { steps, identifiedActionIds, saved: persistCurrentLiveGame() };
         },
 
         setCurrentPossessionRedZone: (isRedZone) => {

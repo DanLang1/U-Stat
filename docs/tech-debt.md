@@ -53,6 +53,21 @@ rewrite it to describe only the remaining problem as it exists now.
   `components/advancedTracking/bottomCard/LastActionCardFrame.tsx`
   `components/advancedTracking/TrackerActionFooter.tsx`
 
+## P3 - Narration Screens on Tablets
+
+- In landscape, the player names on the narration screens do not all fit on the standard iPad and
+  iPad mini. With the "to check" bar showing, the standard iPad hides the seventh name with no sign
+  that the list scrolls, and the mini shows five. All seven fit while recording. In portrait, the
+  names fill only about a third of the screen.
+- Cleanup: size the names from the space between the header and the buttons instead of by size class
+  and `isCompactHeight`.
+- The "What was heard" sheet is full width, so its edit buttons sit far from the names. Cap and
+  center it like `TrackerHelpSheet`.
+- References:
+  `components/advancedTracking/NarrationPlayerNames.tsx`
+  `components/advancedTracking/NarrationPlaysSheet.tsx`
+  `components/advancedTracking/TrackerHelpSheet.tsx`
+
 ## P3 - Size-Class Scaling Helper
 
 - About 2,000 call sites spell out `scaleBySizeClass(x, sizeClass)` and ~220 spell out

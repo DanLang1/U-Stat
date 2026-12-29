@@ -1,6 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
+import { NarrationEditButton } from '@/components/advancedTracking/NarrationEditButton';
 import { NarrationHeardText } from '@/components/advancedTracking/NarrationHeardText';
+import { NarrationPassChain } from '@/components/advancedTracking/NarrationPassChain';
 import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
@@ -9,25 +11,38 @@ import type {
   HeardPossession,
   HeardText,
 } from '@/lib/advancedTracking/narration/heardPossessions';
+import {
+  getPossessionCorrections,
+  type PossessionCorrection,
+} from '@/lib/advancedTracking/possessionCorrections';
+import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { hasItems } from '@/lib/utils';
 import { Fonts, type Palette } from '@/theme/theme';
 
 interface NarrationPossessionRowProps {
+  game: AdvancedTrackedGame;
   possession: HeardPossession;
   /** When the plays being heard were said; null while nothing plays. */
   playingSaidAt: number | null;
   onPlay: (seconds: number) => void;
+  onEdit: (correction: PossessionCorrection) => void;
 }
 
 /** Everyone who had the disc in a possession, then how it ended. */
 export function NarrationPossessionRow({
-  possession: { ending, players, notes },
+  game,
+  possession: { possessionId, ending, players, notes },
   playingSaidAt,
   onPlay,
+  onEdit,
 }: NarrationPossessionRowProps) {
   const { palette } = useTheme();
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
+  const { players: playersCorrection, ending: endingCorrection } = getPossessionCorrections(
+    game,
+    possessionId,
+  );
   const isPlaying = ({ saidAtSeconds }: HeardText) =>
     saidAtSeconds != null && saidAtSeconds === playingSaidAt;
 
@@ -35,26 +50,10 @@ export function NarrationPossessionRow({
     <View testID="narration-possession-row">
       {hasItems(players) && (
         <View style={styles.line}>
-          {players.map((player, index) => (
-            // A player can have the disc more than once.
-            <View key={index} style={styles.player}>
-              <NarrationHeardText
-                heard={player}
-                color={palette.text}
-                textStyle={styles.name}
-                isPlaying={isPlaying(player)}
-                onPlay={onPlay}
-              />
-              {index < players.length - 1 && (
-                <ThemedText
-                  accessible={false}
-                  importantForAccessibility="no"
-                  style={[styles.arrow, { color: palette.textMuted }]}>
-                  →
-                </ThemedText>
-              )}
-            </View>
-          ))}
+          <NarrationPassChain players={players} isPlaying={isPlaying} onPlay={onPlay} />
+          {playersCorrection != null && (
+            <NarrationEditButton label="Edit players" onPress={() => onEdit(playersCorrection)} />
+          )}
         </View>
       )}
       {ending != null && (
@@ -66,6 +65,12 @@ export function NarrationPossessionRow({
             isPlaying={isPlaying(ending)}
             onPlay={onPlay}
           />
+          {endingCorrection != null && (
+            <NarrationEditButton
+              label={`Edit ${ending.text}`}
+              onPress={() => onEdit(endingCorrection)}
+            />
+          )}
         </View>
       )}
       {notes.map((note, index) => (
@@ -85,28 +90,15 @@ function createStyles(sizeClass: SizeClass) {
   return StyleSheet.create({
     line: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
       alignItems: 'center',
+      justifyContent: 'space-between',
       // Lines the text up with everything else in the sheet.
       marginHorizontal: -6,
-    },
-    player: {
-      flexDirection: 'row',
-      alignItems: 'center',
     },
     ending: {
       fontSize: scaleBySizeClass(15, sizeClass),
       lineHeight: scaleBySizeClass(21, sizeClass),
       fontFamily: Fonts.semiBold,
-    },
-    name: {
-      fontSize: scaleBySizeClass(18, sizeClass),
-      lineHeight: scaleBySizeClass(26, sizeClass),
-      fontFamily: Fonts.semiBold,
-    },
-    arrow: {
-      paddingHorizontal: 1,
-      fontSize: scaleBySizeClass(15, sizeClass),
     },
     note: {
       fontSize: scaleBySizeClass(14, sizeClass),

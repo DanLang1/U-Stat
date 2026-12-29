@@ -63,7 +63,10 @@ async function arrangeCapture() {
     pointId,
     tap,
     allowMic: () => act(async () => allowMic()),
-    finishRecording: () => act(async () => finishRecording()),
+    finishRecording: (seconds = 5) => {
+      jest.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + seconds * 1000);
+      return act(async () => finishRecording());
+    },
   };
 }
 
@@ -89,6 +92,19 @@ describe('useNarrationCapture', () => {
     });
     expect(mockSaveNarrationAudio).toHaveBeenCalledWith(narration.audioFileName, RECORDING.uri);
     expect(readPendingNarration).toHaveBeenCalledWith(narration.id);
+  });
+
+  it('keeps nothing when Record and Stop were tapped by accident', async () => {
+    const { result, tap, allowMic, finishRecording, readPendingNarration } = await arrangeCapture();
+
+    await tap();
+    await allowMic();
+    await tap();
+    await finishRecording(0);
+
+    expect(result.current).toMatchObject({ phase: 'idle', errorMessage: null });
+    expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
+    expect(readPendingNarration).not.toHaveBeenCalled();
   });
 
   it('starts and stops the recorder once when the button is tapped twice', async () => {

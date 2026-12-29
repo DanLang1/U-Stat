@@ -28,9 +28,7 @@ export function NarrationHeader({
   return (
     <View style={styles.header}>
       <View style={styles.titleColumn}>
-        <ThemedText numberOfLines={1} adjustsFontSizeToFit style={[styles.headline, { color }]}>
-          {title}
-        </ThemedText>
+        <ThemedText style={[styles.headline, { color }]}>{title}</ThemedText>
         <ThemedText numberOfLines={1} style={[styles.caption, { color: captionColor }]}>
           {caption}
         </ThemedText>

@@ -5,6 +5,7 @@ import { getLivePlayState } from '@/lib/advancedTracking/livePlayState';
 import type { NarrationPlayer } from '@/lib/advancedTracking/narration/narratedEvents';
 import { saveNarrationAudio } from '@/lib/advancedTracking/narration/narrationAudioFile';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
+import { MIN_NARRATION_SECONDS } from '@/lib/constants';
 import { reportError } from '@/lib/sentry';
 import { generateId } from '@/lib/utils';
 import {
@@ -84,6 +85,10 @@ export function useNarrationCapture({
     const startedAt = narration.recordingStartedAt;
     setRecordingState({ phase: 'recording', startedAt });
     const { uri, waveform } = await recorder.recordUntilStopped();
+    if (Date.now() - startedAt < MIN_NARRATION_SECONDS * 1000) {
+      setRecordingState(IDLE);
+      return;
+    }
 
     // The time limit ends it without a tap.
     setRecordingState({ phase: 'stopping', startedAt });

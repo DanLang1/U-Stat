@@ -1,6 +1,14 @@
+import { hasItems } from '@/lib/utils';
+
 import { getParticipantNameFromRef } from '../participantUtils';
 import type { AdvancedTrackedGame, PlayerRef, PointPossession, PossessionAction } from '../types';
-import { getEndingLabel, isEndingThrow, type NarrationStep, withHuck } from './narratedEvents';
+import {
+  getOpponentEndingLabel,
+  getOurEndingLabel,
+  isEndingThrow,
+  type NarrationStep,
+  withHuck,
+} from './narratedEvents';
 
 /** A player or a result in a possession. */
 export interface HeardText {
@@ -14,11 +22,14 @@ export interface HeardEnding extends HeardText {
   tone: 'success' | 'danger' | 'muted';
 }
 
-/** A possession as it is in the game now, with all its plays, even ones from another recording. */
+/**
+ * The part of a possession that one recording said, as it is in the game now. Another recording can
+ * have the rest.
+ */
 export interface HeardPossession {
   kind: 'possession';
   possessionId: string;
-  /** Null while the possession is still open. */
+  /** Null when the recording stopped before the possession ended. */
   ending: HeardEnding | null;
   /** Our players in the order the disc went to them; empty for an opponent possession. */
   players: HeardText[];
@@ -70,9 +81,17 @@ function describePossession(
     getParticipantNameFromRef(ref ?? undefined, game.participants);
   const getSteps = (action: PossessionAction) =>
     steps.filter(({ actionId }) => actionId === action.id);
+  const wasSaid = (action: PossessionAction) => hasItems(getSteps(action));
+  const firstSaidAction = actions[actions.findIndex(wasSaid)];
+  const saidActions = actions.slice(
+    // A pass the user added in front of a play has the time of that play.
+    actions.findIndex(({ recordedAt }) => recordedAt === firstSaidAction.recordedAt),
+    actions.findLastIndex(wasSaid) + 1,
+  );
 
-  const describePlayers = (): HeardText[] =>
-    actions.flatMap((action) => {
+  const describePlayers = (): HeardText[] => {
+    const [firstAction] = saidActions;
+    const players = saidActions.flatMap((action) => {
       const player = getNextHolder(action);
       if (player == null) return [];
       const playerSteps = getSteps(action);
@@ -82,13 +101,18 @@ function describePossession(
         needsCheck: playerSteps.some(isUnclear),
       };
     });
+    if (firstAction.kind !== 'throw') return players;
+    // The player who already had the disc was named with their throw.
+    const { saidAtSeconds } = getSteps(firstSaidAction)[0];
+    return [{ text: nameOf(firstAction.thrower), saidAtSeconds, needsCheck: false }, ...players];
+  };
 
   const describeEnding = (): HeardEnding | null => {
-    const ending = actions.find(isEndingThrow);
+    const ending = saidActions.find(isEndingThrow);
     if (ending == null) return null;
     const endingSteps = getSteps(ending);
     return {
-      text: getEndingLabel(ending, isOurs, nameOf),
+      text: isOurs ? getOurEndingLabel(ending) : getOpponentEndingLabel(ending, nameOf),
       // A pass heard as caught and then as dropped is one throw, said twice.
       saidAtSeconds: endingSteps.at(-1)?.saidAtSeconds ?? null,
       needsCheck: endingSteps.some(isUnclear),
@@ -102,7 +126,7 @@ function describePossession(
     ending: describeEnding(),
     players: isOurs ? describePlayers() : [],
     // The game does not keep who a throwaway was meant for, so notes quote the recording.
-    notes: actions
+    notes: saidActions
       .flatMap(getSteps)
       .filter(isUnclear)
       .map(({ label, note }) => `${label}: ${note}`),

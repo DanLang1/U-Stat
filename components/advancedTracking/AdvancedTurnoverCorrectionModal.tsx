@@ -22,6 +22,8 @@ import { Fonts } from '@/theme/theme';
 
 interface AdvancedTurnoverCorrectionModalProps {
   context: AdvancedTurnoverCorrectionContext;
+  /** Selected when the turnover has no receiver yet. */
+  suggestedReceiverId?: string;
   focusSideId: string;
   onClose: () => void;
   onSave: (input: CorrectAdvancedTurnoverInput) => void | Promise<void>;
@@ -82,6 +84,7 @@ function canUseUntrackedRole(
 
 export function AdvancedTurnoverCorrectionModal({
   context,
+  suggestedReceiverId,
   focusSideId,
   onClose,
   onSave,
@@ -96,7 +99,7 @@ export function AdvancedTurnoverCorrectionModal({
     context.thrower.currentParticipantId,
   );
   const [selectedReceiverId, setSelectedReceiverId] = useState<string | null>(
-    context.receiver.currentParticipantId,
+    context.receiver.currentParticipantId ?? suggestedReceiverId ?? null,
   );
   const [selectedDefenderId, setSelectedDefenderId] = useState<string | null>(
     context.defender.currentParticipantId,

@@ -37,6 +37,8 @@
   points. The one exception is undo: when it leaves a possession without a play action, its
   stoppages move to the end of the previous possession if there is one; otherwise they are removed
   with the point.
+- A goal tapped while the point's recording is still being read is a stand-in with unknown players.
+  The recording's plays replace it, even after later points have started; the score never changes.
 - Corrections go through the shared domain operations in `lib/advancedTracking/` and their existing
   assertions; do not add another validation pattern.
 - Undo history is local recovery state, outside the game schema, analytics, summaries, and every

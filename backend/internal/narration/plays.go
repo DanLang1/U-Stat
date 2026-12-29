@@ -59,7 +59,7 @@ func (r *ClaudeReader) ReadPlays(ctx context.Context, phrases []Phrase, lineup L
 	if err := json.Unmarshal([]byte(messageText(message)), &answer); err != nil {
 		return nil, errors.New("claude's answer was not a list of plays")
 	}
-	return dropRepeatedPasses(answer.Events), nil
+	return answer.Events, nil
 }
 
 func withoutRequestDetails(err error) error {

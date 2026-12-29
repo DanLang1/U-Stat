@@ -132,6 +132,19 @@ export function insertUndoEntryBefore(
   if (nextIndex !== -1) undoStack.splice(nextIndex, 0, entry);
 }
 
+/** Lets the plays that took the place of others be undone where those were. */
+export function replaceUndoEntries(
+  undoStack: AdvancedTrackingUndoEntry[],
+  replacedActionIds: (string | null)[],
+  entries: ActionUndoEntry[],
+): void {
+  const isReplaced = (entry: AdvancedTrackingUndoEntry) =>
+    entry.kind === 'action' && replacedActionIds.includes(entry.actionId);
+  const firstIndex = undoStack.findIndex(isReplaced);
+  if (firstIndex === -1) return;
+  undoStack.splice(firstIndex, undoStack.filter(isReplaced).length, ...entries);
+}
+
 export function removeUndoEntry(undoStack: AdvancedTrackingUndoEntry[], actionId: string): void {
   const index = undoStack.findIndex(
     (candidate) => candidate.kind === 'action' && candidate.actionId === actionId,

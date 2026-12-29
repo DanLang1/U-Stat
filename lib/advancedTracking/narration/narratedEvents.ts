@@ -8,6 +8,7 @@ import { type CapTimingSettings } from '@/lib/advancedTracking/capUtils';
 import { getLivePlayState } from '@/lib/advancedTracking/livePlayState';
 import { isSamePlayerRef } from '@/lib/advancedTracking/participantUtils';
 import type { ActionUndoEntry } from '@/lib/advancedTracking/persistenceTypes';
+import { canAmendCaughtPass } from '@/lib/advancedTracking/trackerCommands';
 import {
   type AdvancedTrackedGame,
   getEligibleThrowTypes,
@@ -85,6 +86,8 @@ export interface NarratedPointInput {
   events: NarratedEvent[];
   /** Goes into the game after the events. */
   heldPlay: HeldPlay | null;
+  /** When the user tapped that we scored (ms epoch), which ends the point whatever was heard. */
+  scoredAt?: number;
   /** The players on the field, by the names the server was given. */
   activePlayers: NarrationPlayer[];
   /** When the recording started (ms epoch); event times are offsets from it. */
@@ -116,6 +119,10 @@ const REJECTION_NOTES: Record<CaptureIntentRejection, string> = {
 const MISSING_PLAYER_NOTE = 'Player not named or not on the field';
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 const MISSING_THROWER_NOTE = 'Not clear who threw it';
+const TAPPED_GOAL_NOTE = 'You tapped that we scored';
+
+const endsPointForOpponent = ({ side, result }: NarratedEvent) =>
+  side === 'opponent' ? result === 'goal' : result === 'callahan';
 
 function getThrowResult(result: NarratedResult): ThrowResult | null {
   if (result === 'pickup') return null;
@@ -254,7 +261,7 @@ export function getOpponentEndingLabel(ending: EndingThrow, nameOf: NameOf): str
 
 /**
  * An event the game state does not allow is skipped and reported as `rejected`, and so is a held
- * play, unless it repeats the last narrated one.
+ * play, unless it repeats the last narrated one. A goal the user tapped is added unless it was heard.
  */
 export function applyNarratedPoint(
   game: AdvancedTrackedGame,
@@ -316,6 +323,9 @@ export function applyNarratedPoint(
       addStep({ kind: 'rejected', label, note, actionId: null });
     };
     const recordPlay = (label: string, intent: CaptureIntent) => {
+      if (input.scoredAt != null && endsPointForOpponent(event)) {
+        return rejectPlay(label, TAPPED_GOAL_NOTE);
+      }
       const outcome = capture(intent);
       if (!outcome.ok) return rejectPlay(label, REJECTION_NOTES[outcome.reason]);
 
@@ -435,6 +445,34 @@ export function applyNarratedPoint(
     if (event.side === 'us') replayOurPlay();
     else replayOpponentPlay();
   });
+
+  const addTappedGoal = () => {
+    const addPlay = (label: string, intent: CaptureIntent) => {
+      const outcome = capture(intent);
+      if (!outcome.ok) throw new Error(`Cannot add "${label}": ${outcome.reason}.`);
+      const { actionId } = outcome;
+      const saidAtSeconds =
+        steps.findLast((step) => step.actionId === actionId)?.saidAtSeconds ?? null;
+      steps.push({ kind: 'added', label, note: TAPPED_GOAL_NOTE, saidAtSeconds, actionId });
+    };
+
+    if (!ourTeamHasDisc()) addPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
+    const holder = getHolder();
+    if (holder == null) addPlay('Unknown picks up', { kind: 'pickup', player: UNKNOWN_PLAYER });
+    // The last catch heard was most likely the goal.
+    const isCaughtForGoal = holder != null && canAmendCaughtPass(game).ok;
+    addPlay(
+      'Goal',
+      isCaughtForGoal
+        ? { kind: 'goal', scorer: holder, onCaughtPass: true }
+        : { kind: 'goal', scorer: UNKNOWN_PLAYER },
+    );
+  };
+
+  if (input.scoredAt != null && !getLivePlayState(game).pointIsOver) {
+    saidAt = Math.max(saidAt, input.scoredAt);
+    addTappedGoal();
+  }
 
   if (input.heldPlay != null) {
     const { intent, tappedAt } = input.heldPlay;

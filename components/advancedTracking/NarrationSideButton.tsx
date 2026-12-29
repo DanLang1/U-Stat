@@ -10,7 +10,7 @@ interface NarrationSideButtonProps {
   label: string;
   /** For a label too short to make sense on its own. */
   accessibilityLabel?: string;
-  disabled: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 
@@ -18,7 +18,7 @@ export function NarrationSideButton({
   testID,
   label,
   accessibilityLabel = label,
-  disabled,
+  disabled = false,
   onPress,
 }: NarrationSideButtonProps) {
   const { palette } = useTheme();

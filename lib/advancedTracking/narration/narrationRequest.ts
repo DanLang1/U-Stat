@@ -13,6 +13,14 @@ export interface NarrationLineup {
   players: string[];
 }
 
+/** A recording to read while it is still being made. */
+export interface LiveRecording {
+  audioFileName: string;
+  /** At the start of the recording. */
+  lineup: NarrationLineup;
+  deviceId: string;
+}
+
 /** What was heard in the parts of a recording read so far. */
 export interface NarrationProgress {
   /** Where the next part starts. Plays said after it are heard again, now with what follows them. */

@@ -21,6 +21,7 @@ import {
   applyRedZone,
   applyThrowType,
 } from '@/lib/advancedTracking/captureWrites';
+import type { CapTimingSettings } from '@/lib/advancedTracking/capUtils';
 import { removeCatch } from '@/lib/advancedTracking/catchRemovalUtils';
 import { createAdvancedGame, removeActionById } from '@/lib/advancedTracking/gameMutations';
 import {
@@ -38,6 +39,7 @@ import {
   applyNarratedPoint,
   type NarrationStep,
 } from '@/lib/advancedTracking/narration/narratedEvents';
+import { replaceStandInGoal } from '@/lib/advancedTracking/narration/standInGoal';
 import { deriveRosterParticipantSyncPlan } from '@/lib/advancedTracking/participantSync';
 import type { AdvancedGameHistorySnapshot } from '@/lib/advancedTracking/persistenceTypes';
 import {
@@ -88,6 +90,7 @@ import {
   assertUndoTargets,
   insertUndoEntryBefore,
   removeUndoEntry,
+  replaceUndoEntries,
   assertValidUndoStack,
 } from '@/lib/advancedTracking/undoOperations';
 import { reportError, reportHydrationError } from '@/lib/sentry';
@@ -130,6 +133,11 @@ function getCurrentGame(state: AdvancedGameLookupState): AdvancedTrackedGame {
     throw new Error(`currentGameId "${state.currentGameId}" not loaded.`);
   }
   return game;
+}
+
+function getCapTiming(): CapTimingSettings {
+  const { hardCapMins, advancedSoftCapAtMins } = useSettingsStore.getState();
+  return { softCapAtMinutes: advancedSoftCapAtMins, hardCapAtMinutes: hardCapMins };
 }
 
 /**
@@ -641,11 +649,7 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
           const game = getCurrentGame(get());
           const planned = planCaptureIntent(game, intent);
           if (!planned.ok) return planned;
-          const { hardCapMins, advancedSoftCapAtMins } = useSettingsStore.getState();
-          const capTiming = {
-            softCapAtMinutes: advancedSoftCapAtMins,
-            hardCapAtMinutes: hardCapMins,
-          };
+          const capTiming = getCapTiming();
 
           const now = Date.now();
           let visibleActionId!: string;
@@ -664,11 +668,7 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
         },
 
         recordNarratedPoint: (input) => {
-          const { hardCapMins, advancedSoftCapAtMins } = useSettingsStore.getState();
-          const capTiming = {
-            softCapAtMinutes: advancedSoftCapAtMins,
-            hardCapAtMinutes: hardCapMins,
-          };
+          const capTiming = getCapTiming();
 
           const now = Date.now();
           let steps!: NarrationStep[];
@@ -681,6 +681,25 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
             if (result.isHalftimeBreakActive) {
               setHalftimeBreakActive(state, true);
             }
+            steps = result.steps;
+            identifiedActionIds = result.identifiedActionIds;
+          });
+          return { steps, identifiedActionIds, saved: persistCurrentLiveGame() };
+        },
+
+        replaceStandInGoal: (standInGoal, input) => {
+          const now = Date.now();
+          let steps!: NarrationStep[];
+          let identifiedActionIds!: string[];
+          set((state) => {
+            const result = writeLiveGame(state, now, (liveGame) =>
+              replaceStandInGoal(liveGame, standInGoal, input, {
+                newId: generateId,
+                capTiming: getCapTiming(),
+              }),
+            );
+            const { pickupId, goalId } = standInGoal;
+            replaceUndoEntries(state.undoStack, [pickupId, goalId], result.undoEntries);
             steps = result.steps;
             identifiedActionIds = result.identifiedActionIds;
           });

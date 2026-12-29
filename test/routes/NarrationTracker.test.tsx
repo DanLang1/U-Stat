@@ -66,6 +66,17 @@ function holdServerAnswer() {
   return (events: NarratedEvent[]) => act(async () => answer(jsonResponse({ events })));
 }
 
+/** Leaves the recording being read until the returned function loses the connection. */
+function holdServerFailure() {
+  let fail = (_error: Error) => {};
+  jest.spyOn(global, 'fetch').mockReturnValue(
+    new Promise((_resolve, reject) => {
+      fail = reject;
+    }),
+  );
+  return () => act(async () => fail(new Error('Failed to connect')));
+}
+
 /** Hears the words of one pass, then the pass, in whatever is said while recording. */
 function answerWithPassWhileRecording() {
   const [pass] = PASS_THEN_THROWAWAY;
@@ -483,6 +494,38 @@ describe('narrating a game', () => {
 
     expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
     expect(screen.getByText('Plays saved')).toBeVisible();
+  });
+
+  it('lets the user go on to the next line once they say we scored', async () => {
+    const answerRecording = holdServerAnswer();
+
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: 'We scored' }));
+    expect(screen.getByTestId('between-point-start-next')).toBeVisible();
+    expect(screen.getByText('Reading point 1')).toBeVisible();
+
+    await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
+
+    expect(await screen.findByText('Plays saved')).toBeVisible();
+    expect(getRecordedActions().at(-1)).toMatchObject({ toPlayer: participantRef('blair') });
+  });
+
+  it('can read a finished point again after the upload fails', async () => {
+    const failed = holdServerFailure();
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: 'We scored' }));
+    await failed();
+
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })],
+      }),
+    );
+    await user.press(await screen.findByRole('button', { name: "Point 1 isn't read yet" }));
+    expect(screen.getByText('No connection. Your recording is saved.')).toBeVisible();
+    await user.press(screen.getByText('Read recording'));
+
+    expect(await screen.findByText('Plays saved')).toBeVisible();
   });
 
   it('takes a defense tap while the recording is still being read', async () => {

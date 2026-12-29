@@ -5,16 +5,13 @@ import { createNarrationAudioPart } from './narrationAudioFile';
 import { type AudioSlice, findNextCut } from './narrationCuts';
 import {
   getNarrationFailure,
-  type NarrationLineup,
+  type LiveRecording,
   type NarrationProgress,
   NOTHING_READ,
   requestNarrationRead,
 } from './narrationRequest';
 
-interface LiveReadingInput {
-  audioFileName: string;
-  lineup: NarrationLineup;
-  deviceId: string;
+interface LiveReadingInput extends LiveRecording {
   /** Gets every play heard up to `readUntilSeconds`; the last one can still change. */
   onEventsHeard: (events: NarratedEvent[], readUntilSeconds: number) => void;
 }

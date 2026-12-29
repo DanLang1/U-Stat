@@ -2,7 +2,7 @@ import { startLiveReading } from './liveReading';
 import { type HeardWord, startLiveWords } from './liveWords';
 import type { NarratedEvent } from './narratedEvents';
 import type { AudioSlice } from './narrationCuts';
-import type { NarrationLineup, NarrationProgress } from './narrationRequest';
+import type { LiveRecording, NarrationProgress } from './narrationRequest';
 
 /** What was heard of a recording that is not fully read yet. */
 export interface HeardSoFar {
@@ -14,10 +14,7 @@ export interface HeardSoFar {
 
 export const NOTHING_HEARD: HeardSoFar = { events: [], unreadWords: [] };
 
-interface LiveNarrationInput {
-  audioFileName: string;
-  lineup: NarrationLineup;
-  deviceId: string;
+interface LiveNarrationInput extends LiveRecording {
   onHeard: (heard: HeardSoFar) => void;
 }
 

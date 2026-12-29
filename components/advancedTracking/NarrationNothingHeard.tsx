@@ -1,15 +1,9 @@
-import { StyleSheet, View } from 'react-native';
-
 import { NarrationListenButton } from '@/components/advancedTracking/NarrationListenButton';
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
-import { NarrationPlayerNames } from '@/components/advancedTracking/NarrationPlayerNames';
-import { NarrationPointHeader } from '@/components/advancedTracking/NarrationPointHeader';
+import { NarrationPointLayout } from '@/components/advancedTracking/NarrationPointLayout';
 import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
-import { TrackerCapBar } from '@/components/advancedTracking/TrackerCapBar';
-import { ThemedView } from '@/components/ThemedView';
-import { useTheme } from '@/context/ThemeContext';
+import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
 import { useConfirmDeleteNarration } from '@/hooks/advancedTracking/useConfirmDeleteNarration';
-import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 import {
   type PendingNarration,
@@ -28,9 +22,6 @@ export function NarrationNothingHeard({
   activePlayers,
   narration,
 }: NarrationNothingHeardProps) {
-  const { palette } = useTheme();
-  const { sizeClass } = useLayout();
-  const styles = createStyles(sizeClass);
   const { readPendingNarration, deletePendingNarration } = useTrackedPendingNarrationsStore();
   const confirmDelete = useConfirmDeleteNarration(narration);
 
@@ -40,46 +31,25 @@ export function NarrationNothingHeard({
   };
 
   return (
-    <ThemedView testID="narration-nothing-heard" style={styles.container}>
-      <TrackerCapBar game={game} />
-      <NarrationPointHeader game={game} caption="No plays were heard" />
-      <NarrationPlayerNames players={activePlayers} color={palette.text} />
-
-      <View style={styles.footer}>
-        <View style={styles.sideButtons}>
-          <NarrationListenButton audioFileName={narration.audioFileName} />
-          <NarrationSideButton
-            testID="narration-read-again"
-            label="Read again"
-            disabled={false}
-            onPress={() => void readPendingNarration(narration.id)}
-          />
-        </View>
-        <NarrationMainButton
-          testID="narration-start-over"
-          label="Start over"
-          icon="restart"
-          onPress={startOver}
+    <NarrationPointLayout
+      testID="narration-nothing-heard"
+      game={game}
+      caption="No plays were heard"
+      activePlayers={activePlayers}>
+      <NarrationSideButtonRow>
+        <NarrationListenButton audioFileName={narration.audioFileName} />
+        <NarrationSideButton
+          testID="narration-read-again"
+          label="Read again"
+          onPress={() => void readPendingNarration(narration.id)}
         />
-      </View>
-    </ThemedView>
+      </NarrationSideButtonRow>
+      <NarrationMainButton
+        testID="narration-start-over"
+        label="Start over"
+        icon="restart"
+        onPress={startOver}
+      />
+    </NarrationPointLayout>
   );
-}
-
-function createStyles(sizeClass: SizeClass) {
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    footer: {
-      gap: 10,
-      paddingTop: 12,
-      paddingHorizontal: 16,
-      paddingBottom: scaleBySizeClass(20, sizeClass),
-    },
-    sideButtons: {
-      flexDirection: 'row',
-      gap: 10,
-    },
-  });
 }

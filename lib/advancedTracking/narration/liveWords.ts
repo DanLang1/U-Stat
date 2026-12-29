@@ -5,7 +5,7 @@ import { type AudioSlice, findNextCut, hasSpeech } from './narrationCuts';
 import {
   getNarrationFailure,
   isConnectionFailure,
-  type NarrationLineup,
+  type LiveRecording,
   requestNarrationWords,
 } from './narrationRequest';
 
@@ -19,10 +19,7 @@ export interface HeardWord {
   isSettled: boolean;
 }
 
-interface LiveWordsInput {
-  audioFileName: string;
-  lineup: NarrationLineup;
-  deviceId: string;
+interface LiveWordsInput extends LiveRecording {
   /** Gets every word heard so far. */
   onWordsHeard: (words: HeardWord[]) => void;
 }

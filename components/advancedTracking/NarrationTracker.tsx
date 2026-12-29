@@ -4,25 +4,29 @@ import { StyleSheet } from 'react-native';
 import { NarrationDefense } from '@/components/advancedTracking/NarrationDefense';
 import { NarrationNothingHeard } from '@/components/advancedTracking/NarrationNothingHeard';
 import { NarrationPossession } from '@/components/advancedTracking/NarrationPossession';
-import { NarrationSavedStatus } from '@/components/advancedTracking/NarrationSavedStatus';
+import { NarrationStatus } from '@/components/advancedTracking/NarrationStatus';
 import { NarrationWaiting } from '@/components/advancedTracking/NarrationWaiting';
 import { TapTracker } from '@/components/advancedTracking/TapTracker';
 import { ThemedView } from '@/components/ThemedView';
 import { useLiveRosterParticipants } from '@/hooks/advancedTracking/useLiveRosterParticipants';
 import { useTrackerSession } from '@/hooks/advancedTracking/useTrackerSession';
-import { useUnreadNarration } from '@/hooks/advancedTracking/useUnreadNarration';
+import { useUnreadNarrations } from '@/hooks/advancedTracking/useUnreadNarrations';
 import { getActiveLineIds } from '@/lib/advancedTracking/lineup';
-import { useTrackedPendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
+import {
+  getNarrationReading,
+  useTrackedPendingNarrationsStore,
+} from '@/store/advancedTracking/pendingNarrationsStore';
 
 /**
  * Only our own possessions are narrated; the opponent's plays and every break are tapped. Until a
- * recording is read the live game does not show what happened in it, so its own screens take over.
+ * recording is read, or the user taps that we scored, the live game does not show what happened in
+ * it, so its own screens take over.
  */
 export function NarrationTracker() {
   const session = useTrackerSession(null);
   const participants = useLiveRosterParticipants(session?.game.participants ?? []);
-  const unreadNarration = useUnreadNarration(session?.point?.id);
-  const { reading } = useTrackedPendingNarrationsStore();
+  const { current: unreadNarration } = useUnreadNarrations(session?.game);
+  const { readings } = useTrackedPendingNarrationsStore();
   const [defenseNarrationId, setDefenseNarrationId] = useState<string | null>(null);
   if (session == null || session.point == null) return <TapTracker />;
 
@@ -31,7 +35,7 @@ export function NarrationTracker() {
   const activePlayers = participants.filter((participant) => activeIds.includes(participant.id));
 
   if (unreadNarration != null) {
-    if (reading.phase === 'nothing-heard') {
+    if (getNarrationReading(readings, unreadNarration.id).phase === 'nothing-heard') {
       return (
         <NarrationNothingHeard
           game={game}
@@ -64,7 +68,7 @@ export function NarrationTracker() {
 
   return (
     <ThemedView style={styles.container}>
-      <NarrationSavedStatus game={game} />
+      <NarrationStatus game={game} />
       <TapTracker />
     </ThemedView>
   );

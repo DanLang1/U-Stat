@@ -1,21 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { LandscapeUnsupported } from '@/components/advancedTracking/LandscapeUnsupported';
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
-import { NarrationPlayerNames } from '@/components/advancedTracking/NarrationPlayerNames';
-import { NarrationPointHeader } from '@/components/advancedTracking/NarrationPointHeader';
+import { NarrationPointLayout } from '@/components/advancedTracking/NarrationPointLayout';
 import { NarrationRecording } from '@/components/advancedTracking/NarrationRecording';
-import { NarrationSavedStatus } from '@/components/advancedTracking/NarrationSavedStatus';
 import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
-import { TrackerCapBar } from '@/components/advancedTracking/TrackerCapBar';
+import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
+import { NarrationStatus } from '@/components/advancedTracking/NarrationStatus';
 import { TrackerHomeMenu } from '@/components/advancedTracking/TrackerHomeMenu';
 import { TrackerLineChangeMenu } from '@/components/advancedTracking/TrackerLineChangeMenu';
 import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
 import { useAlert } from '@/components/ui/AlertProvider';
-import { useTheme } from '@/context/ThemeContext';
 import { useNarrationCapture } from '@/hooks/advancedTracking/useNarrationCapture';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import { getParticipantNameFromRef } from '@/lib/advancedTracking/participantUtils';
@@ -33,7 +30,6 @@ interface NarrationPossessionProps {
 }
 
 export function NarrationPossession({ session, point, activePlayers }: NarrationPossessionProps) {
-  const { palette } = useTheme();
   const { isLandscape, sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
   const { showAlert } = useAlert();
@@ -84,17 +80,18 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
   const isIdle = narration.phase === 'idle';
 
   return (
-    <ThemedView testID="narration-possession" style={styles.container}>
-      <NarrationSavedStatus game={game} />
-      <TrackerCapBar game={game} onMenuPress={() => setShowHomeMenu(true)} />
-      <NarrationPointHeader game={game} caption={discStatus} />
-      <NarrationPlayerNames players={activePlayers} color={palette.text} />
-
-      <View style={styles.footer}>
+    <>
+      <NarrationPointLayout
+        testID="narration-possession"
+        game={game}
+        caption={discStatus}
+        activePlayers={activePlayers}
+        status={<NarrationStatus game={game} />}
+        onMenuPress={() => setShowHomeMenu(true)}>
         {narration.errorMessage != null && (
           <ThemedText style={styles.message}>{narration.errorMessage}</ThemedText>
         )}
-        <View style={styles.sideButtons}>
+        <NarrationSideButtonRow>
           <NarrationSideButton
             testID="narration-undo"
             label="Undo"
@@ -125,7 +122,7 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
               })
             }
           />
-        </View>
+        </NarrationSideButtonRow>
         <NarrationMainButton
           testID="narration-record"
           label="Record"
@@ -133,7 +130,7 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
           disabled={!isIdle}
           onPress={narration.toggleRecording}
         />
-      </View>
+      </NarrationPointLayout>
 
       <TrackerHomeMenu
         session={session}
@@ -146,30 +143,17 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
         onCorrectLine={() => router.push('/advanced-tracking/tracker-edit-line')}
         onInjurySub={() => router.push('/advanced-tracking/tracker-injury-sub')}
       />
-    </ThemedView>
+    </>
   );
 }
 
 function createStyles(sizeClass: SizeClass) {
   return StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    footer: {
-      gap: 10,
-      paddingTop: 12,
-      paddingHorizontal: 16,
-      paddingBottom: scaleBySizeClass(20, sizeClass),
-    },
     message: {
       paddingHorizontal: 8,
       paddingBottom: 4,
       fontSize: scaleBySizeClass(16, sizeClass),
       lineHeight: scaleBySizeClass(23, sizeClass),
-    },
-    sideButtons: {
-      flexDirection: 'row',
-      gap: 10,
     },
   });
 }

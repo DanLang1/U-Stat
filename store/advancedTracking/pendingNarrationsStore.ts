@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
+import type { HeardWord } from '@/lib/advancedTracking/narration/liveWords';
 import type {
   HeldPlay,
   HeldPlayIntent,
@@ -11,13 +12,14 @@ import type {
   NarrationStep,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import {
+  createNarrationAudioPart,
   deleteNarrationAudio,
-  getNarrationAudioFile,
 } from '@/lib/advancedTracking/narration/narrationAudioFile';
 import {
   getNarrationFailure,
   type NarrationLineup,
-  requestNarratedEvents,
+  type NarrationProgress,
+  requestNarrationRead,
 } from '@/lib/advancedTracking/narration/narrationRequest';
 import { getCurrentPoint } from '@/lib/advancedTracking/trackingUtils';
 import { reportError, reportHydrationError } from '@/lib/sentry';
@@ -37,6 +39,10 @@ export interface PendingNarration {
   recordingStartedAt: number;
   activePlayers: NarrationPlayer[];
   lineup: NarrationLineup;
+  /** What was heard while it was still being recorded. */
+  progress: NarrationProgress;
+  /** Said while it was still being recorded, with no plays from them yet. */
+  unreadWords: HeardWord[];
   heldPlay?: HeldPlay;
 }
 
@@ -133,17 +139,24 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           },
 
           readPendingNarration: async (id) => {
-            const { audioFileName, waveform, lineup, pointId, activePlayers, recordingStartedAt } =
-              getPendingNarration(id);
+            const {
+              audioFileName,
+              waveform,
+              lineup,
+              progress,
+              pointId,
+              activePlayers,
+              recordingStartedAt,
+            } = getPendingNarration(id);
             set({ reading: { phase: 'reading' } });
 
             let events: NarratedEvent[];
             try {
-              events = await requestNarratedEvents(
-                getNarrationAudioFile(audioFileName),
-                lineup,
-                get().deviceId,
-              );
+              const unreadAudio = createNarrationAudioPart(audioFileName, {
+                readFor: 'plays',
+                startSeconds: progress.seconds,
+              });
+              events = await requestNarrationRead(unreadAudio, lineup, progress, get().deviceId);
             } catch (error) {
               const { message, shouldReport } = getNarrationFailure(error);
               if (shouldReport) reportError('narration-reading', error);
@@ -239,7 +252,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
-        version: 3,
+        version: 5,
         partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
           deviceId,
           pendingNarrations,

@@ -1,57 +1,45 @@
 import { renderHook } from '@testing-library/react-native';
-import type { RecordingStatus } from 'expo-audio';
+
+import { MAX_NARRATION_SECONDS } from '@/lib/constants';
+import { audioStream, hear } from '@/test/mocks/expoAudio';
 
 import { useNarrationRecorder } from '../useNarrationRecorder';
 
-const mockListeners = new Set<(status: RecordingStatus) => void>();
-const mockRecorder = {
-  record: jest.fn(),
-  getStatus: () => ({ metering: -20 }),
-  addListener: (_event: string, listener: (status: RecordingStatus) => void) => {
-    mockListeners.add(listener);
-    return { remove: () => mockListeners.delete(listener) };
-  },
-};
-jest.mock('expo-audio', () => ({
-  AudioQuality: {},
-  IOSOutputFormat: {},
-  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
-  useAudioRecorder: () => mockRecorder,
+const mockWriter = { append: jest.fn(), finish: jest.fn() };
+jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
+  NARRATION_SAMPLE_RATE: 16000,
+  createNarrationAudio: () => mockWriter,
 }));
 
-function sendStatus(status: Partial<RecordingStatus>) {
-  const finished: RecordingStatus = {
-    id: 'recorder',
-    isFinished: true,
-    hasError: false,
-    error: null,
-    url: null,
-  };
-  [...mockListeners].forEach((listener) => listener({ ...finished, ...status }));
-}
-
 describe('useNarrationRecorder', () => {
-  beforeEach(() => mockListeners.clear());
-
-  it('hands back the file of each recording when it ends', async () => {
+  it('saves the audio as it comes in, and tells how loud it was', async () => {
     const { result } = await renderHook(() => useNarrationRecorder());
+    const onAudio = jest.fn();
 
-    const firstRecording = result.current.recordUntilStopped();
-    sendStatus({ url: 'file:///first.m4a' });
-    const secondRecording = result.current.recordUntilStopped();
-    sendStatus({ url: 'file:///second.m4a' });
+    const { finished } = await result.current.start('point.wav', onAudio);
+    hear('speech', 1);
+    hear('silence', 1);
+    expect(mockWriter.append).toHaveBeenCalledTimes(20);
+    expect(onAudio.mock.lastCall[0]).toHaveLength(20);
+    expect(onAudio.mock.lastCall[0].at(-1).endSeconds).toBe(2);
+    result.current.stop();
 
-    await expect(firstRecording).resolves.toMatchObject({ uri: 'file:///first.m4a' });
-    await expect(secondRecording).resolves.toMatchObject({ uri: 'file:///second.m4a' });
-    expect(mockListeners.size).toBe(0);
+    const { waveform } = await finished;
+    expect(waveform).toEqual([...Array(10).fill(1), ...Array(10).fill(0)]);
+    expect(mockWriter.finish).toHaveBeenCalledTimes(1);
+
+    hear('speech', 1);
+    expect(mockWriter.append).toHaveBeenCalledTimes(20);
   });
 
-  it('fails with the reason the recorder gives', async () => {
+  it('stops by itself at the time limit', async () => {
     const { result } = await renderHook(() => useNarrationRecorder());
 
-    const recording = result.current.recordUntilStopped();
-    sendStatus({ hasError: true, error: 'The media server has crashed' });
+    const { finished } = await result.current.start('point.wav', () => {});
+    hear('silence', MAX_NARRATION_SECONDS - 1);
+    expect(audioStream.stop).not.toHaveBeenCalled();
+    hear('silence', 1);
 
-    await expect(recording).rejects.toThrow('The media server has crashed');
+    await expect(finished).resolves.toBeDefined();
   });
 });

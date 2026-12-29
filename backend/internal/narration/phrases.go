@@ -1,12 +1,24 @@
 package narration
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 const punctuation = ".,!?;:"
 
 type Word struct {
 	AtSeconds float64 `json:"atSeconds"`
 	Text      string  `json:"text"`
+}
+
+// delayWords turns times within a part of a recording into times within the whole recording.
+func delayWords(words []Word, seconds float64) []Word {
+	delayed := make([]Word, len(words))
+	for i, word := range words {
+		delayed[i] = Word{AtSeconds: math.Round((word.AtSeconds+seconds)*10) / 10, Text: word.Text}
+	}
+	return delayed
 }
 
 type Phrase struct {

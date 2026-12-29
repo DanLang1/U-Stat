@@ -1,5 +1,5 @@
 import type { NarrationStep } from '../narratedEvents';
-import { buildWaveform, getWaveformParts } from '../waveform';
+import { buildLiveWaveform, buildWaveform, getWaveformParts } from '../waveform';
 
 describe('buildWaveform', () => {
   it('draws the loudest moment full height and anything far quieter flat', () => {
@@ -14,6 +14,25 @@ describe('buildWaveform', () => {
     expect(waveform).toHaveLength(56);
     expect(waveform.filter((height) => height > 0)).toEqual([1]);
     expect(waveform.indexOf(1)).toBe(28);
+  });
+});
+
+describe('buildLiveWaveform', () => {
+  it('keeps the background low before anyone has spoken', () => {
+    const waveform = buildLiveWaveform([31, 34]);
+
+    expect(waveform).toHaveLength(70);
+    expect(waveform.slice(-3)).toEqual([0, 0, 0.13]);
+  });
+
+  it('shows the last few seconds next to the loudest moment so far', () => {
+    const talking = Array.from({ length: 100 }, () => 48);
+
+    const waveform = buildLiveWaveform([60, ...talking, 60]);
+
+    expect(waveform).toHaveLength(70);
+    expect(waveform.slice(-2)).toEqual([0.5, 1]);
+    expect(waveform.slice(0, 69).every((height) => height === 0.5)).toBe(true);
   });
 });
 

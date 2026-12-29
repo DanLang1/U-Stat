@@ -45,6 +45,8 @@ export const MIN_NARRATION_SECONDS = 1;
 
 /** Long enough to upload and read the longest recording on a slow connection. */
 export const NARRATION_READ_TIMEOUT_MS = 2 * 60 * 1000;
+/** Words that come later than this are no use to someone who is still talking. */
+export const NARRATION_WORDS_TIMEOUT_MS = 10 * 1000;
 
 /** The most games, basic or advanced, one share link may hold. */
 export const MAX_SHARE_GAMES = 10;

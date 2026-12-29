@@ -55,7 +55,7 @@ var (
 func narrate(t *testing.T, store *fakeStore, transcriber Transcriber, reader PlayReader, lineup Lineup) ([]Event, error) {
 	t.Helper()
 	service := NewService(store, transcriber, reader, testLimits, slog.New(slog.DiscardHandler))
-	return service.Narrate(t.Context(), testDevice, Recording{}, lineup)
+	return service.Narrate(t.Context(), testDevice, Recording{}, lineup, Progress{})
 }
 
 func TestNarrateReturnsPlaysAndCountsTheRecording(t *testing.T) {
@@ -74,13 +74,106 @@ func TestNarrateReturnsPlaysAndCountsTheRecording(t *testing.T) {
 	}
 }
 
-func TestNarrateSkipsReadingWhenNothingWasSaid(t *testing.T) {
-	events, err := narrate(t, &fakeStore{}, fakeTranscriber{}, fakeReader{err: errors.New("was called")}, testLineup)
+func TestHearWordsCountsTheUpload(t *testing.T) {
+	store := &fakeStore{}
+	service := NewService(
+		store, fakeTranscriber{words: heardWords}, fakeReader{}, testLimits, slog.New(slog.DiscardHandler),
+	)
+
+	got, err := service.HearWords(t.Context(), testDevice, Recording{}, testLineup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events == nil || len(events) != 0 {
-		t.Fatalf("events = %#v, want an empty list", events)
+	if !reflect.DeepEqual(got, heardWords) {
+		t.Fatalf("words = %+v, want %+v", got, heardWords)
+	}
+	if !reflect.DeepEqual(store.counted, []string{testDevice}) {
+		t.Fatalf("counted = %v", store.counted)
+	}
+}
+
+func TestNarrateKeepsThePlaysWhenNothingMoreIsSaid(t *testing.T) {
+	progress := Progress{
+		Seconds: 9,
+		Events:  []Event{{Side: SideUs, Result: "pickup", Thrower: new("Ann"), AtSeconds: 2}},
+	}
+	service := NewService(
+		&fakeStore{}, fakeTranscriber{}, fakeReader{err: errors.New("was called")},
+		testLimits, slog.New(slog.DiscardHandler),
+	)
+
+	got, err := service.Narrate(t.Context(), testDevice, Recording{}, testLineup, progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, progress.Events) {
+		t.Fatalf("events = %+v, want %+v", got, progress.Events)
+	}
+}
+
+type recordingReader struct {
+	fakeReader
+	phrases []Phrase
+	lineup  Lineup
+}
+
+func (r *recordingReader) ReadPlays(_ context.Context, phrases []Phrase, lineup Lineup) ([]Event, error) {
+	r.phrases, r.lineup = phrases, lineup
+	return r.events, nil
+}
+
+func TestNarrateHearsThePlaysAgainThatTheNextPartHas(t *testing.T) {
+	pickup := Event{Side: SideUs, Result: "pickup", Thrower: new("Ann"), AtSeconds: 1}
+	pass := Event{Side: SideUs, Result: "complete", Thrower: new("Ann"), Receiver: new("Beth"), AtSeconds: 6}
+	drop := Event{Side: SideUs, Result: "drop", Thrower: new("Ann"), Receiver: new("Beth"), AtSeconds: 6}
+	reader := &recordingReader{events: []Event{drop}}
+	service := NewService(
+		&fakeStore{}, fakeTranscriber{words: []Word{{1, "Ann"}, {1.4, "to"}, {1.6, "Beth."}, {3.2, "Dropped."}}},
+		reader, testLimits, slog.New(slog.DiscardHandler),
+	)
+
+	got, err := service.Narrate(
+		t.Context(), testDevice, Recording{}, testLineup,
+		Progress{Seconds: 5, Events: []Event{pickup, pass}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Event{pickup, drop}; !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v, want %+v", got, want)
+	}
+	if want := []Phrase{{6, "Ann to Beth."}, {8.2, "Dropped."}}; !reflect.DeepEqual(reader.phrases, want) {
+		t.Errorf("phrases = %+v, want %+v", reader.phrases, want)
+	}
+	if want := (Lineup{StartingSide: SideUs, Holder: new("Ann"), Players: testLineup.Players}); !reflect.DeepEqual(reader.lineup, want) {
+		t.Errorf("lineup = %+v, want %+v", reader.lineup, want)
+	}
+}
+
+func TestLineupAfterPlays(t *testing.T) {
+	ours := func(result string) Event {
+		return Event{Side: SideUs, Result: result, Thrower: new("Ann"), Receiver: new("Beth")}
+	}
+	theirs := func(result string) Event { return Event{Side: SideOpponent, Result: result} }
+	for name, tc := range map[string]struct {
+		events     []Event
+		wantSide   Side
+		wantHolder *string
+	}{
+		"nothing yet":       {nil, SideUs, nil},
+		"pickup":            {[]Event{ours("pickup")}, SideUs, new("Ann")},
+		"pass":              {[]Event{ours("complete")}, SideUs, new("Beth")},
+		"our turnover":      {[]Event{ours("complete"), ours("throwaway")}, SideOpponent, nil},
+		"opponent pass":     {[]Event{ours("drop"), theirs("complete")}, SideOpponent, nil},
+		"opponent turnover": {[]Event{ours("drop"), theirs("block")}, SideUs, nil},
+		"opponent goal":     {[]Event{ours("drop"), theirs("goal")}, SideOpponent, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := testLineup.after(tc.events)
+			if got.StartingSide != tc.wantSide || !equalNames(got.Holder, tc.wantHolder) {
+				t.Fatalf("lineup = %+v", got)
+			}
+		})
 	}
 }
 

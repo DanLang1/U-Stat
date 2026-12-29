@@ -70,7 +70,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /showcase/{id}/imports", s.handleRecordShowcaseImport)
 	mux.HandleFunc("GET /scrape", s.handleScrape)
 	mux.HandleFunc("GET /narration", s.handleNarrationStatus)
-	mux.HandleFunc("POST /narrations", s.handleNarrate)
+	mux.HandleFunc("POST /narrations", s.handleNarrationUpload(s.narrate))
+	mux.HandleFunc("POST /narrations/words", s.handleNarrationUpload(s.hearWords))
 	// Share payloads are large, repetitive JSON: gzip cuts advanced-game downloads by about 8x.
 	// Clients that send Accept-Encoding get compressed bodies over gzhttp's minimum size.
 	return gzhttp.GzipHandler(mux)

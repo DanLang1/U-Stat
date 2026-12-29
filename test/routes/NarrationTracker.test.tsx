@@ -6,16 +6,19 @@ import type { NarratedEvent } from '@/lib/advancedTracking/narration/narratedEve
 import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useGameSessionStore } from '@/store/gameSessionStore';
-import { jsonResponse } from '@/test/fetch';
+import { jsonResponse, requestUrl } from '@/test/fetch';
 import { participantRef } from '@/test/fixtures/advancedGameBuilder';
 import { arrangeAdvancedPickupGame } from '@/test/fixtures/domain';
 import { resetAllStores } from '@/test/fixtures/resetStores';
-import { audioPlayer } from '@/test/mocks/expoAudio';
+import { audioPlayer, hear } from '@/test/mocks/expoAudio';
 import { resetMockRouter, router } from '@/test/mocks/expoRouter';
 import { renderScreen } from '@/test/render';
+import { setWindow } from '@/test/window';
 
 jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
-  saveNarrationAudio: async () => {},
+  NARRATION_SAMPLE_RATE: 16000,
+  createNarrationAudio: () => ({ append: () => {}, finish: () => {} }),
+  createNarrationAudioPart: (name: string) => name,
   getNarrationAudioFile: (name: string) => name,
   deleteNarrationAudio: () => {},
 }));
@@ -61,6 +64,21 @@ function holdServerAnswer() {
     }),
   );
   return (events: NarratedEvent[]) => act(async () => answer(jsonResponse({ events })));
+}
+
+/** Hears the words of one pass, then the pass, in whatever is said while recording. */
+function answerWithPassWhileRecording() {
+  const [pass] = PASS_THEN_THROWAWAY;
+  const words = [
+    { atSeconds: 1.1, text: 'Alex' },
+    { atSeconds: 1.3, text: 'to' },
+    { atSeconds: 1.4, text: 'Blair.' },
+  ];
+  return jest
+    .spyOn(global, 'fetch')
+    .mockImplementation(async (input) =>
+      jsonResponse(requestUrl(input).endsWith('/words') ? { words } : { events: [pass] }),
+    );
 }
 
 const { now: getRealTime } = Date;
@@ -142,6 +160,60 @@ describe('narrating a game', () => {
     expect(audioPlayer.seekTo).toHaveBeenLastCalledWith(4.4);
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
+  });
+
+  it('shows the words, then the plays, while the user is still talking', async () => {
+    const fetchMock = answerWithPassWhileRecording();
+    const actionsBefore = getRecordedActions();
+    await renderScreen(<TrackerScreen />);
+    await user.press(screen.getByRole('button', { name: 'Record' }));
+    const stopButton = await screen.findByRole('button', { name: 'Stop' });
+
+    await act(async () => {
+      hear('silence', 1);
+      hear('speech', 1);
+    });
+    expect(await screen.findByText('Alex to Blair.')).toBeVisible();
+
+    await act(async () => {
+      hear('speech', 3);
+      hear('silence', 1);
+    });
+    expect(await screen.findByText('Alex → Blair')).toBeVisible();
+    expect(screen.queryByTestId('narration-heard-words')).not.toBeOnTheScreen();
+    expect(getRecordedActions()).toBe(actionsBefore);
+
+    fetchMock.mockRestore();
+    const answerRecording = holdServerAnswer();
+    letTimePass();
+    await user.press(stopButton);
+    expect(await screen.findByText('Waiting for plays')).toBeVisible();
+    expect(screen.getByText('Alex → Blair')).toBeVisible();
+
+    await answerRecording(PASS_THEN_THROWAWAY);
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+    expect(getRecordedActions()).toHaveLength(actionsBefore.length + 2);
+  });
+
+  it('shows only the newest words once the phone is turned sideways', async () => {
+    answerWithPassWhileRecording();
+    await renderScreen(<TrackerScreen />);
+    await user.press(screen.getByRole('button', { name: 'Record' }));
+    const stopButton = await screen.findByRole('button', { name: 'Stop' });
+    await setWindow('landscape');
+
+    await act(async () => {
+      hear('silence', 1);
+      hear('speech', 4);
+      hear('silence', 1);
+    });
+    expect(await screen.findByText('Alex → Blair')).toBeVisible();
+
+    await act(async () => hear('speech', 1));
+    await act(async () => hear('speech', 2));
+    expect(await screen.findByText('Alex to Blair.')).toBeVisible();
+    expect(screen.queryByText('Alex → Blair')).not.toBeOnTheScreen();
+    await user.press(stopButton);
   });
 
   it('plays the recording from the start, or from a name or result', async () => {

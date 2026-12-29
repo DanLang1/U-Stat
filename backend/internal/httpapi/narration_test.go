@@ -16,7 +16,10 @@ import (
 	"github.com/DanLang1/ustat-api/internal/narration"
 )
 
-const validLineup = `{"startingSide":"us","holder":null,"players":["Ann","Beth"]}`
+const (
+	validLineup = `{"startingSide":"us","holder":null,"players":["Ann","Beth"]}`
+	noProgress  = `{"seconds":0,"events":[]}`
+)
 
 type fakeNarrationStore struct{ recordingsToday int64 }
 
@@ -66,6 +69,9 @@ func newNarrationRequest(t *testing.T, target, lineup string, audio []byte) *htt
 	if err := form.WriteField("lineup", lineup); err != nil {
 		t.Fatal(err)
 	}
+	if err := form.WriteField("progress", noProgress); err != nil {
+		t.Fatal(err)
+	}
 	part, err := form.CreateFormFile("audio", "point")
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +101,17 @@ func TestNarrateReturnsEvents(t *testing.T) {
 
 	want := `{"events":[{"side":"us","result":"pickup","thrower":"Ann","receiver":null,"defender":null,"huck":false,` +
 		`"confidence":"high","note":null,"atSeconds":1}]}` + "\n"
+	if response.Code != http.StatusOK || response.Body.String() != want {
+		t.Fatalf("got %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestNarrationWordsReturnsWords(t *testing.T) {
+	request := newNarrationRequest(t, "/narrations/words", validLineup, testRecording)
+
+	response := respond(newNarrationRoutes(fakeNarrationStore{}, fakeSpeech{}), request)
+
+	want := `{"words":[{"atSeconds":1,"text":"Ann picks up"}]}` + "\n"
 	if response.Code != http.StatusOK || response.Body.String() != want {
 		t.Fatalf("got %d %s", response.Code, response.Body.String())
 	}

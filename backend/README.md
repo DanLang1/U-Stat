@@ -27,8 +27,8 @@ Narration is off unless `NARRATION_ENABLED` is `true`. It also needs:
 | ------------------------------ | -------- | ----------------------------------------------- |
 | `ANTHROPIC_API_KEY`            | required | Reads the plays; keep it in Secret Manager      |
 | `NARRATION_SPEECH_URL`         | required | Server that turns recordings into timed text    |
-| `NARRATION_DEVICE_DAILY_LIMIT` | `200`    | Recordings one device can send per day (UTC)    |
-| `NARRATION_DAILY_LIMIT`        | `500`    | Recordings all devices can send per day (UTC)   |
+| `NARRATION_DEVICE_DAILY_LIMIT` | `2000`   | Uploads one device can send per day (UTC)       |
+| `NARRATION_DAILY_LIMIT`        | `5000`   | Uploads all devices can send per day (UTC)      |
 
 ## Schema changes
 

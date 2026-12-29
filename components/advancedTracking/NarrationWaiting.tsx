@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { NarrationHeardSoFar } from '@/components/advancedTracking/NarrationHeardSoFar';
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
 import { NarrationPlayerNames } from '@/components/advancedTracking/NarrationPlayerNames';
 import { NarrationPointHeader } from '@/components/advancedTracking/NarrationPointHeader';
@@ -34,7 +35,7 @@ export function NarrationWaiting({
   const { sizeClass } = useLayout();
   const styles = createStyles(sizeClass);
   const { reading, readPendingNarration, undoHeldPlay } = useTrackedPendingNarrationsStore();
-  const { heldPlay } = narration;
+  const { heldPlay, progress, unreadWords } = narration;
   const isReading = reading.phase !== 'idle';
   const caption =
     heldPlay == null ? 'Waiting for plays' : getHeldPlayLabel(heldPlay, narration.activePlayers);
@@ -47,6 +48,13 @@ export function NarrationWaiting({
       <NarrationPlayerNames players={activePlayers} color={palette.text} />
 
       <View style={styles.footer}>
+        <NarrationHeardSoFar
+          game={game}
+          heard={{ events: progress.events, unreadWords }}
+          activePlayers={narration.activePlayers}
+          color={palette.text}
+          mutedColor={palette.textMuted}
+        />
         <View style={styles.sideButtons}>
           {heldPlay == null ? (
             <NarrationSideButton

@@ -4,6 +4,10 @@ import {
   type NarrationRecording,
   useNarrationRecorder,
 } from '@/hooks/advancedTracking/useNarrationRecorder';
+import {
+  type LiveNarration,
+  startLiveNarration,
+} from '@/lib/advancedTracking/narration/liveNarration';
 import { usePendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import {
   ADVANCED_TEST_PARTICIPANTS,
@@ -17,13 +21,20 @@ jest.mock('@/hooks/advancedTracking/useNarrationRecorder', () => ({
   useNarrationRecorder: jest.fn(),
 }));
 
-const mockSaveNarrationAudio = jest.fn(async (_fileName: string, _recordingUri: string) => {});
-jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
-  saveNarrationAudio: (fileName: string, recordingUri: string) =>
-    mockSaveNarrationAudio(fileName, recordingUri),
+jest.mock('@/lib/advancedTracking/narration/liveNarration', () => ({
+  startLiveNarration: jest.fn(),
 }));
 
-const RECORDING = { uri: 'file:///cache/Audio/recording.m4a', waveform: [0.2, 1] };
+const mockDeleteNarrationAudio = jest.fn();
+jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
+  deleteNarrationAudio: (fileName: string) => mockDeleteNarrationAudio(fileName),
+}));
+
+const RECORDING = { waveform: [0.2, 1] };
+const HEARD_BY_STOP = {
+  progress: { seconds: 4, events: [] },
+  unreadWords: [{ atSeconds: 5, text: 'Alex', isSettled: true }],
+};
 
 async function arrangeCapture() {
   let finishRecording = () => {};
@@ -33,16 +44,16 @@ async function arrangeCapture() {
       new Promise<boolean>((resolve) => {
         allowMic = () => resolve(true);
       }),
-    prepare: async () => {},
-    recordUntilStopped: jest.fn(
-      () =>
-        new Promise<NarrationRecording>((resolve) => {
-          finishRecording = () => resolve(RECORDING);
-        }),
-    ),
-    stop: jest.fn(() => new Promise<void>(() => {})),
+    start: jest.fn(async () => ({
+      finished: new Promise<NarrationRecording>((resolve) => {
+        finishRecording = () => resolve(RECORDING);
+      }),
+    })),
+    stop: jest.fn(),
   };
   jest.mocked(useNarrationRecorder).mockReturnValue(recorder);
+  const liveNarration: LiveNarration = { onAudio: () => {}, stop: () => HEARD_BY_STOP };
+  jest.mocked(startLiveNarration).mockReturnValue(liveNarration);
   const readPendingNarration = jest.fn(async () => {});
   usePendingNarrationsStore.setState({ pendingNarrations: [], readPendingNarration });
 
@@ -71,8 +82,8 @@ async function arrangeCapture() {
 }
 
 describe('useNarrationCapture', () => {
-  it('keeps the recording with who was on the field, and has it read', async () => {
-    const { tap, allowMic, finishRecording, readPendingNarration, pointId } =
+  it('keeps the recording with who was on the field, and has the rest of it read', async () => {
+    const { recorder, tap, allowMic, finishRecording, readPendingNarration, pointId } =
       await arrangeCapture();
 
     await tap();
@@ -84,13 +95,15 @@ describe('useNarrationCapture', () => {
     expect(narration).toMatchObject({
       pointId,
       waveform: RECORDING.waveform,
+      ...HEARD_BY_STOP,
       lineup: {
         startingSide: 'us',
         holder: null,
         players: ADVANCED_TEST_PARTICIPANTS.map((player) => player.name),
       },
     });
-    expect(mockSaveNarrationAudio).toHaveBeenCalledWith(narration.audioFileName, RECORDING.uri);
+    expect(recorder.start).toHaveBeenCalledWith(narration.audioFileName, expect.any(Function));
+    expect(mockDeleteNarrationAudio).not.toHaveBeenCalled();
     expect(readPendingNarration).toHaveBeenCalledWith(narration.id);
   });
 
@@ -105,6 +118,7 @@ describe('useNarrationCapture', () => {
     expect(result.current).toMatchObject({ phase: 'idle', errorMessage: null });
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
     expect(readPendingNarration).not.toHaveBeenCalled();
+    expect(mockDeleteNarrationAudio).toHaveBeenCalledTimes(1);
   });
 
   it('starts and stops the recorder once when the button is tapped twice', async () => {
@@ -115,7 +129,7 @@ describe('useNarrationCapture', () => {
     expect(result.current.phase).toBe('starting');
     await allowMic();
     expect(result.current.phase).toBe('recording');
-    expect(recorder.recordUntilStopped).toHaveBeenCalledTimes(1);
+    expect(recorder.start).toHaveBeenCalledTimes(1);
 
     await tap();
     await tap();

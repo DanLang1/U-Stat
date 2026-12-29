@@ -55,6 +55,25 @@ func (l Lineup) validate() error {
 	return nil
 }
 
+// after moves the disc to where the events left it.
+func (l Lineup) after(events []Event) Lineup {
+	for _, event := range events {
+		switch {
+		case event.Side == SideOpponent && event.isTurnover():
+			l.StartingSide, l.Holder = SideUs, nil
+		case event.Side == SideOpponent:
+			l.StartingSide, l.Holder = SideOpponent, nil
+		case event.Result == "pickup":
+			l.StartingSide, l.Holder = SideUs, event.Thrower
+		case event.Result == "complete":
+			l.StartingSide, l.Holder = SideUs, event.Receiver
+		default:
+			l.StartingSide, l.Holder = SideOpponent, nil
+		}
+	}
+	return l
+}
+
 type Recording struct {
 	Audio       []byte
 	ContentType string
@@ -70,6 +89,25 @@ type Event struct {
 	Confidence string  `json:"confidence"`
 	Note       *string `json:"note"`
 	AtSeconds  float64 `json:"atSeconds"`
+}
+
+func (e Event) isTurnover() bool {
+	return e.Result != "pickup" && e.Result != "complete" && e.Result != "goal"
+}
+
+// Progress is what was heard in the parts of a recording read so far.
+type Progress struct {
+	Seconds float64 `json:"seconds"`
+	Events  []Event `json:"events"`
+}
+
+// settledEvents leaves out the plays after Seconds, which the next part has again.
+func (p Progress) settledEvents() []Event {
+	settledCount := len(p.Events)
+	for settledCount > 0 && p.Events[settledCount-1].AtSeconds >= p.Seconds {
+		settledCount--
+	}
+	return p.Events[:settledCount]
 }
 
 type Transcriber interface {
@@ -118,17 +156,53 @@ func (s *Service) CheckLimits(ctx context.Context, deviceID string) error {
 	return nil
 }
 
-func (s *Service) Narrate(
+func (s *Service) countUpload(ctx context.Context, deviceID string) error {
+	if err := s.CheckLimits(ctx, deviceID); err != nil {
+		return err
+	}
+	if err := s.store.CountNarration(ctx, deviceID); err != nil {
+		return fmt.Errorf("count narration: %w", err)
+	}
+	return nil
+}
+
+// HearWords only turns speech into words, so the narrator can see them within seconds.
+func (s *Service) HearWords(
 	ctx context.Context, deviceID string, recording Recording, lineup Lineup,
+) ([]Word, error) {
+	if err := lineup.validate(); err != nil {
+		return nil, err
+	}
+	if err := s.countUpload(ctx, deviceID); err != nil {
+		return nil, err
+	}
+	startedAt := time.Now()
+	words, err := s.transcriber.Transcribe(ctx, recording, lineup.Players)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrSpeech, err)
+	}
+	s.log.Info("narration words heard",
+		"audio_bytes", len(recording.Audio), "words", len(words),
+		"speech_ms", time.Since(startedAt).Milliseconds(),
+	)
+	return words, nil
+}
+
+// Narrate reads the part of a recording that starts at progress.Seconds, and returns every play since
+// the start of the recording, which is also when the lineup is from.
+func (s *Service) Narrate(
+	ctx context.Context, deviceID string, recording Recording, lineup Lineup, progress Progress,
 ) ([]Event, error) {
 	if err := lineup.validate(); err != nil {
 		return nil, err
 	}
-	if err := s.CheckLimits(ctx, deviceID); err != nil {
+	settled := progress.settledEvents()
+	currentLineup := lineup.after(settled)
+	if err := currentLineup.validate(); err != nil {
 		return nil, err
 	}
-	if err := s.store.CountNarration(ctx, deviceID); err != nil {
-		return nil, fmt.Errorf("count narration: %w", err)
+	if err := s.countUpload(ctx, deviceID); err != nil {
+		return nil, err
 	}
 
 	startedAt := time.Now()
@@ -138,16 +212,18 @@ func (s *Service) Narrate(
 	}
 	transcribedAt := time.Now()
 
-	phrases := splitIntoPhrases(words)
-	events := []Event{}
+	phrases := splitIntoPhrases(delayWords(words, progress.Seconds))
+	events := progress.Events
 	if len(phrases) > 0 {
-		events, err = s.reader.ReadPlays(ctx, phrases, lineup)
+		newEvents, err := s.reader.ReadPlays(ctx, phrases, currentLineup)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrReading, err)
 		}
+		events = dropRepeatedPasses(slices.Concat(settled, newEvents))
 	}
 	s.log.Info("narration read",
-		"audio_bytes", len(recording.Audio), "phrases", len(phrases), "events", len(events),
+		"start_seconds", progress.Seconds, "audio_bytes", len(recording.Audio),
+		"phrases", len(phrases), "events", len(events),
 		"speech_ms", transcribedAt.Sub(startedAt).Milliseconds(),
 		"reading_ms", time.Since(transcribedAt).Milliseconds(),
 	)

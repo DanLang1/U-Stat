@@ -14,8 +14,8 @@ const (
 	defaultPort         = "8080"
 	defaultShareBaseURL = "https://u-stat.app/s"
 
-	defaultNarrationDeviceDailyLimit = 200
-	defaultNarrationDailyLimit       = 500
+	defaultNarrationDeviceDailyLimit = 2000
+	defaultNarrationDailyLimit       = 5000
 )
 
 type Config struct {

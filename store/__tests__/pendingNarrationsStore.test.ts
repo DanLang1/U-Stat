@@ -17,7 +17,7 @@ jest.mock('@/lib/sentry');
 
 const mockAudioFiles = new Set<string>();
 jest.mock('@/lib/advancedTracking/narration/narrationAudioFile', () => ({
-  getNarrationAudioFile: (fileName: string) => fileName,
+  createNarrationAudioPart: (fileName: string) => fileName,
   deleteNarrationAudio: (fileName: string) => mockAudioFiles.delete(fileName),
 }));
 
@@ -42,7 +42,7 @@ const PASS_THEN_THROWAWAY = [
 ];
 
 function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
-  const audioFileName = `${id}.m4a`;
+  const audioFileName = `${id}.wav`;
   const narration: PendingNarration = {
     id,
     pointId,
@@ -55,6 +55,8 @@ function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
       holder: 'Alex',
       players: ADVANCED_TEST_PARTICIPANTS.map((player) => player.name),
     },
+    progress: { seconds: 6, events: [] },
+    unreadWords: [],
   };
   mockAudioFiles.add(audioFileName);
   usePendingNarrationsStore.getState().addPendingNarration(narration);
@@ -219,7 +221,7 @@ describe('reading a pending narration', () => {
 
     const { readNarrations } = usePendingNarrationsStore.getState();
     expect(readNarrations.map(({ id }) => id)).toEqual(['corrected']);
-    expect([...mockAudioFiles]).toEqual(['corrected.m4a']);
+    expect([...mockAudioFiles]).toEqual(['corrected.wav']);
   });
 
   it('leaves only the plays the user did not fix to check', async () => {
@@ -254,7 +256,7 @@ describe('reading a pending narration', () => {
 
     const { readNarrations } = usePendingNarrationsStore.getState();
     expect(readNarrations.map(({ id }) => id)).toEqual(['unclear', 'latest']);
-    expect([...mockAudioFiles]).toEqual(['unclear.m4a', 'latest.m4a']);
+    expect([...mockAudioFiles]).toEqual(['unclear.wav', 'latest.wav']);
 
     clearReadNarrations();
     expect(mockAudioFiles.size).toBe(0);

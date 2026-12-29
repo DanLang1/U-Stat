@@ -13,14 +13,17 @@ import (
 )
 
 const (
-	maxRecordingBytes = 5 << 20
+	// Ten minutes of uncompressed speech.
+	maxRecordingBytes = 20 << 20
+	maxProgressBytes  = 256 << 10
 
 	narrationUploadTimeout  = 2 * time.Minute
 	narrationReadingTimeout = 2 * time.Minute
 
 	deviceIDHeader = "X-Device-Id"
 
-	maxNarrationsPerClientPerHour = 100
+	// A recording is sent in several parts, each of them a request.
+	maxNarrationsPerClientPerHour = 1000
 	narrationRateLimitWindow      = time.Hour
 )
 
@@ -61,7 +64,29 @@ type narrationResponse struct {
 	Events []narration.Event `json:"events"`
 }
 
-func (s *Server) handleNarrate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) narrate(ctx context.Context, deviceID string, upload narrationUpload) (any, error) {
+	events, err := s.narration.Narrate(ctx, deviceID, upload.recording, upload.lineup, upload.progress)
+	return narrationResponse{Events: events}, err
+}
+
+type wordsResponse struct {
+	Words []narration.Word `json:"words"`
+}
+
+func (s *Server) hearWords(ctx context.Context, deviceID string, upload narrationUpload) (any, error) {
+	words, err := s.narration.HearWords(ctx, deviceID, upload.recording, upload.lineup)
+	return wordsResponse{Words: words}, err
+}
+
+type narrationUploadReader func(ctx context.Context, deviceID string, upload narrationUpload) (any, error)
+
+func (s *Server) handleNarrationUpload(read narrationUploadReader) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.respondToNarrationUpload(w, r, read) }
+}
+
+func (s *Server) respondToNarrationUpload(
+	w http.ResponseWriter, r *http.Request, read narrationUploadReader,
+) {
 	if s.narration == nil {
 		writeError(w, http.StatusServiceUnavailable, "narration_off")
 		return
@@ -85,7 +110,7 @@ func (s *Server) handleNarrate(w http.ResponseWriter, r *http.Request) {
 	_ = connection.SetReadDeadline(uploadDeadline)
 	_ = connection.SetWriteDeadline(uploadDeadline.Add(narrationReadingTimeout))
 
-	recording, lineup, err := readNarrationUpload(w, r)
+	upload, err := readNarrationUpload(w, r)
 	if err != nil {
 		s.writeNarrationError(w, err)
 		return
@@ -93,12 +118,12 @@ func (s *Server) handleNarrate(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), narrationReadingTimeout)
 	defer cancel()
-	events, err := s.narration.Narrate(ctx, deviceID, recording, lineup)
+	response, err := read(ctx, deviceID, upload)
 	if err != nil {
 		s.writeNarrationError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, narrationResponse{Events: events})
+	writeJSON(w, http.StatusOK, response)
 }
 
 func readDeviceID(r *http.Request) (deviceID string, isValid bool) {
@@ -106,34 +131,46 @@ func readDeviceID(r *http.Request) (deviceID string, isValid bool) {
 	return deviceID, deviceIDPattern.MatchString(deviceID)
 }
 
-func readNarrationUpload(
-	w http.ResponseWriter, r *http.Request,
-) (narration.Recording, narration.Lineup, error) {
-	var recording narration.Recording
-	var lineup narration.Lineup
+type narrationUpload struct {
+	recording narration.Recording
+	lineup    narration.Lineup
+	progress  narration.Progress
+}
+
+func readNarrationUpload(w http.ResponseWriter, r *http.Request) (narrationUpload, error) {
+	var upload narrationUpload
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxRecordingBytes)
 	if err := r.ParseMultipartForm(maxRecordingBytes); err != nil { //nolint:gosec // G120: capped above.
-		return recording, lineup, uploadError(err)
+		return upload, uploadError(err)
 	}
-	if err := json.Unmarshal([]byte(r.PostFormValue("lineup")), &lineup); err != nil {
-		return recording, lineup, narration.ErrInvalidLineup
+	if err := json.Unmarshal([]byte(r.PostFormValue("lineup")), &upload.lineup); err != nil {
+		return upload, narration.ErrInvalidLineup
+	}
+	// Only sent for reading plays.
+	if progress := r.PostFormValue("progress"); progress != "" {
+		if len(progress) > maxProgressBytes {
+			return upload, errRecordingTooLarge
+		}
+		if err := json.Unmarshal([]byte(progress), &upload.progress); err != nil {
+			return upload, errUnreadableUpload
+		}
 	}
 	file, _, err := r.FormFile("audio")
 	if err != nil {
-		return recording, lineup, uploadError(err)
+		return upload, uploadError(err)
 	}
 	defer func() { _ = file.Close() }()
 
-	recording.Audio, err = io.ReadAll(file)
+	audio, err := io.ReadAll(file)
 	if err != nil {
-		return recording, lineup, uploadError(err)
+		return upload, uploadError(err)
 	}
-	recording.ContentType = detectAudioType(recording.Audio)
-	if recording.ContentType == "" {
-		return recording, lineup, errUnsupportedAudio
+	upload.recording = narration.Recording{Audio: audio, ContentType: detectAudioType(audio)}
+	if upload.recording.ContentType == "" {
+		return upload, errUnsupportedAudio
 	}
-	return recording, lineup, nil
+	return upload, nil
 }
 
 func detectAudioType(audio []byte) string {

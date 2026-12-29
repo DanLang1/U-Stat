@@ -69,6 +69,8 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
         game={game}
         players={activePlayers}
         startedAt={narration.recordingStartedAt}
+        liveWaveform={narration.liveWaveform}
+        heard={narration.heard}
         isStopping={narration.phase === 'stopping'}
         onStop={narration.toggleRecording}
       />

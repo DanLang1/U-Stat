@@ -1,28 +1,38 @@
-import type { RecordingStatus } from 'expo-audio';
+import type { AudioStreamBuffer, AudioStreamStatus } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
 
-const RECORDING_URI = 'file:///cache/Audio/recording.m4a';
-const statusListeners = new Set<(status: RecordingStatus) => void>();
+const SAMPLE_RATE = 16000;
+const LOUD_SAMPLE = 8000;
 
-const recorder = {
-  prepareToRecordAsync: jest.fn(async () => {}),
-  record: jest.fn(),
-  getStatus: () => ({ metering: -20 }),
-  stop: jest.fn(async () => {
-    const finished: RecordingStatus = {
-      id: 'recorder',
-      isFinished: true,
-      hasError: false,
-      error: null,
-      url: RECORDING_URI,
-    };
-    [...statusListeners].forEach((listener) => listener(finished));
+const bufferListeners = new Set<(buffer: AudioStreamBuffer) => void>();
+const statusListeners = new Set<(status: AudioStreamStatus) => void>();
+
+/** Every recording is made with this one. */
+export const audioStream = {
+  start: jest.fn(async () => {}),
+  stop: jest.fn(() => {
+    [...statusListeners].forEach((listener) => listener({ isStreaming: false }));
   }),
-  addListener: (_event: string, listener: (status: RecordingStatus) => void) => {
-    statusListeners.add(listener);
-    return { remove: () => statusListeners.delete(listener) };
+  addListener: (
+    event: 'audioStreamBuffer' | 'audioStreamStatus',
+    listener: (value: never) => void,
+  ) => {
+    const listeners: Set<(value: never) => void> =
+      event === 'audioStreamBuffer' ? bufferListeners : statusListeners;
+    listeners.add(listener);
+    return { remove: () => listeners.delete(listener) };
   },
 };
+
+/** Records a tenth of a second at a time, as phones do. */
+export function hear(sound: 'speech' | 'silence', seconds: number) {
+  const samples = new Int16Array(SAMPLE_RATE / 10).fill(sound === 'speech' ? LOUD_SAMPLE : 0);
+  Array.from({ length: seconds * 10 }).forEach(() => {
+    [...bufferListeners].forEach((listener) =>
+      listener({ data: samples.buffer, sampleRate: SAMPLE_RATE, channels: 1, timestamp: 0 }),
+    );
+  });
+}
 
 const playingListeners = new Set<() => void>();
 let isPlaying = false;
@@ -48,11 +58,9 @@ export const audioPlayer = {
   pause: () => setPlaying(false),
 };
 
-export const AudioQuality = {};
-export const IOSOutputFormat = {};
 export const requestRecordingPermissionsAsync = jest.fn(async () => ({ granted: true }));
 export const setAudioModeAsync = jest.fn(async () => {});
-export const useAudioRecorder = () => recorder;
+export const useAudioStream = () => ({ stream: audioStream, isStreaming: false });
 export const useAudioPlayer = () => audioPlayer;
 export const useAudioPlayerStatus = () => ({
   playing: useSyncExternalStore(subscribeToPlaying, () => isPlaying),

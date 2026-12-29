@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from 'react-native';
 
+import { NarrationWaveformBars } from '@/components/advancedTracking/NarrationWaveformBars';
 import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
@@ -15,8 +16,6 @@ interface NarrationWaveformProps {
   onSeek: (share: number) => void;
   onCheckPart: (part: WaveformPart) => void;
 }
-
-const MIN_BAR_HEIGHT_PERCENT = 6;
 
 /** The recording's loudness, with a dot where plays were said and a "?" on ones to check. */
 export function NarrationWaveform({
@@ -68,21 +67,7 @@ export function NarrationWaveform({
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         onPress={seekToTouch}>
         {/* A touch is measured from the view it lands on, which has to be the whole waveform. */}
-        <View pointerEvents="none" style={styles.bars}>
-          {waveform.map((height, index) => (
-            <View
-              // Bars have no identity beyond their place.
-              key={index}
-              style={[
-                styles.bar,
-                {
-                  height: `${Math.max(MIN_BAR_HEIGHT_PERCENT, height * 100)}%`,
-                  backgroundColor: getBarColor(index),
-                },
-              ]}
-            />
-          ))}
-        </View>
+        <NarrationWaveformBars waveform={waveform} getBarColor={getBarColor} />
         <View pointerEvents="none" style={styles.dots}>
           {parts.map((part) => (
             <View
@@ -127,16 +112,6 @@ function createStyles(sizeClass: SizeClass) {
       fontSize: scaleBySizeClass(12, sizeClass),
       lineHeight: badgeSize,
       fontFamily: Fonts.bold,
-    },
-    bars: {
-      height: scaleBySizeClass(44, sizeClass),
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 1.5,
-    },
-    bar: {
-      flex: 1,
-      borderRadius: 2,
     },
     dots: {
       height: dotSize + 6,

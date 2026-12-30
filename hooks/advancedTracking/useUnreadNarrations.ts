@@ -1,4 +1,4 @@
-import { isStandInGoalInGame } from '@/lib/advancedTracking/narration/standInGoal';
+import { isStandInInGame } from '@/lib/advancedTracking/narration/standInEnding';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import {
   getNarrationReading,
@@ -18,8 +18,8 @@ export function useUnreadNarrations(game: AdvancedTrackedGame | undefined): Unre
   const { pendingNarrations, readings } = useTrackedPendingNarrationsStore();
   if (game == null) return { current: null, finished: [] };
 
-  const hasGoneOn = ({ standInGoal }: PendingNarration) =>
-    standInGoal != null && isStandInGoalInGame(game, standInGoal);
+  const hasGoneOn = ({ standIn }: PendingNarration) =>
+    standIn != null && isStandInInGame(game, standIn);
   const unread = pendingNarrations.filter(
     ({ id }) => getNarrationReading(readings, id).phase !== 'saving',
   );

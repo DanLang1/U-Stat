@@ -1,7 +1,7 @@
 import { produce } from 'immer';
 
 import { getGameScore } from '@/lib/advancedTracking/trackingUtils';
-import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
+import type { AdvancedTrackedGame, PointPossession } from '@/lib/advancedTracking/types';
 import {
   ADVANCED_TEST_PARTICIPANTS,
   createAdvancedGameScenario,
@@ -11,13 +11,13 @@ import {
 } from '@/test/fixtures/advancedGameBuilder';
 
 import type { NarratedEvent, NarrationStep } from '../narratedEvents';
-import { replaceStandInGoal, type StandInGoal } from '../standInGoal';
+import { replaceStandIn, type StandInEnding } from '../standInEnding';
 
 const RECORDING_STARTED_AT = 1_800_000_000_000;
 const TAPPED_AT = RECORDING_STARTED_AT + 20_000;
-const STAND_IN: StandInGoal = {
+const STAND_IN: StandInEnding = {
   pointId: 'narrated-point',
-  goalId: 'stand-in-goal',
+  throwId: 'stand-in-throw',
   pickupId: 'stand-in-pickup',
 };
 
@@ -46,7 +46,7 @@ function arrangeNextPoint() {
   })
     .startPoint({ id: STAND_IN.pointId, puller: UNTRACKED_PLAYER })
     .pickup(UNKNOWN_PLAYER, { id: STAND_IN.pickupId! })
-    .goal(UNKNOWN_PLAYER, { id: STAND_IN.goalId, recordedAt: TAPPED_AT })
+    .goal(UNKNOWN_PLAYER, { id: STAND_IN.throwId, recordedAt: TAPPED_AT })
     .transitionAfterPoint({
       transitionType: 'timeout',
       sideId: 'focus',
@@ -60,7 +60,7 @@ function read(game: AdvancedTrackedGame, events: NarratedEvent[]) {
   let nextId = 0;
   let steps: NarrationStep[] = [];
   const gameWithPlays = produce(game, (draft) => {
-    ({ steps } = replaceStandInGoal(
+    ({ steps } = replaceStandIn(
       draft,
       STAND_IN,
       {
@@ -79,7 +79,7 @@ function read(game: AdvancedTrackedGame, events: NarratedEvent[]) {
   return { gameWithPlays, steps, possessions, goal: actions.at(-1), actions };
 }
 
-describe('replaceStandInGoal', () => {
+describe('a goal the user tapped', () => {
   it('puts the plays in their own point and leaves the rest of the game alone', () => {
     const game = arrangeNextPoint();
 
@@ -140,5 +140,120 @@ describe('replaceStandInGoal', () => {
       expect.objectContaining({ kind: 'rejected', label: 'Opponent goal' }),
     );
     expect(getGameScore(gameWithPlays)).toEqual({ focus: 1, opponent: 0 });
+  });
+});
+
+describe('a turnover the user tapped', () => {
+  const arrangeTurnover = () =>
+    createAdvancedGameScenario()
+      .startPoint({ id: STAND_IN.pointId, puller: UNTRACKED_PLAYER })
+      .pickup(UNKNOWN_PLAYER, { id: STAND_IN.pickupId! })
+      .turnover('throwaway', { id: STAND_IN.throwId, recordedAt: TAPPED_AT });
+  const arrangeOpponentTurnover = () =>
+    arrangeTurnover()
+      .startPossession('opponent')
+      .pickup(UNTRACKED_PLAYER)
+      .turnover('throwaway')
+      .build();
+  const getResults = (possessions: PointPossession[]) =>
+    possessions.map(({ actions }) =>
+      actions.flatMap((action) => (action.kind === 'throw' ? [action.result] : [])),
+    );
+
+  it('gives way to the recording while nothing else has happened', () => {
+    const { gameWithPlays, possessions } = read(arrangeTurnover().build(), [
+      ALEX_TO_BLAIR,
+      heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey', atSeconds: 9 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'goal']]);
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 1, opponent: 0 });
+  });
+
+  it('puts the plays ahead of what the user tapped since, which counts once', () => {
+    const { possessions, steps } = read(arrangeOpponentTurnover(), [
+      ALEX_TO_BLAIR,
+      BLAIR_THROWAWAY,
+      heard({ side: 'opponent', result: 'throwaway', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway'], ['throwaway']]);
+    expect(steps.map(({ label }) => label)).toEqual([
+      'Alex picks up',
+      'Alex → Blair',
+      'Blair throwaway',
+    ]);
+  });
+
+  it('is kept, for the user to check, when the recording never lost the disc', () => {
+    const { possessions, steps } = read(arrangeOpponentTurnover(), [ALEX_TO_BLAIR]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway'], ['throwaway']]);
+    expect(steps.at(-1)).toMatchObject({
+      label: 'Blair throwaway',
+      note: 'You tapped that we lost the disc',
+    });
+  });
+
+  it('is kept when the recording says we scored', () => {
+    const game = arrangeTurnover()
+      .startPossession('opponent')
+      .pickup(UNTRACKED_PLAYER)
+      .goal()
+      .build();
+
+    const { gameWithPlays, steps } = read(game, [
+      heard({ result: 'goal', thrower: 'Alex', receiver: 'Blair' }),
+    ]);
+
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 1 });
+    expect(steps).toContainEqual(
+      expect.objectContaining({ kind: 'rejected', label: 'Goal: Alex → Blair' }),
+    );
+  });
+
+  it('asks for a check when the user tapped another play than was heard', () => {
+    const { possessions, steps } = read(arrangeOpponentTurnover(), [
+      heard({ result: 'throwaway', thrower: 'Alex' }),
+      heard({ side: 'opponent', result: 'block', defender: 'Casey', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['throwaway'], ['throwaway']]);
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'rejected',
+      label: 'Casey block',
+      note: 'You tapped "Opponent turnover"',
+    });
+  });
+
+  it('leaves a timeout called since then after the plays', () => {
+    const game = arrangeTurnover().stoppage('timeout', { sideId: 'opponent' }).build();
+
+    const { actions } = read(game, [ALEX_TO_BLAIR, BLAIR_THROWAWAY]);
+
+    expect(actions.map(({ kind }) => kind)).toEqual([
+      'pull',
+      'disc_pickup',
+      'throw',
+      'throw',
+      'stoppage',
+    ]);
+  });
+
+  it('leaves out an opponent play heard before a timeout, for the user to check', () => {
+    const game = arrangeTurnover().stoppage('timeout', { sideId: 'opponent' }).build();
+
+    const { possessions, steps } = read(game, [
+      ALEX_TO_BLAIR,
+      BLAIR_THROWAWAY,
+      heard({ side: 'opponent', result: 'throwaway', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway']]);
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'rejected',
+      label: 'Opponent turnover',
+      note: 'Not added, since the game had moved on',
+    });
   });
 });

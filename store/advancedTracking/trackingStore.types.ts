@@ -14,7 +14,7 @@ import type {
   NarratedPointInput,
   NarrationStep,
 } from '@/lib/advancedTracking/narration/narratedEvents';
-import type { StandInGoal } from '@/lib/advancedTracking/narration/standInGoal';
+import type { StandInEnding } from '@/lib/advancedTracking/narration/standInEnding';
 import type { AdvancedTrackingUndoEntry } from '@/lib/advancedTracking/persistenceTypes';
 import type {
   AdvancedGameEndReason,
@@ -111,9 +111,9 @@ export interface AdvancedTrackingState {
   amendOpeningPullAsDropped: (receiver: PlayerRef) => void;
   recordCaptureIntent: (intent: CaptureIntent) => CaptureIntentResult;
   recordNarratedPoint: (input: NarratedPointInput) => NarratedPointRecord;
-  replaceStandInGoal: (
-    standInGoal: StandInGoal,
-    input: Omit<NarratedPointInput, 'heldPlay' | 'scoredAt'>,
+  replaceStandIn: (
+    standIn: StandInEnding,
+    input: Omit<NarratedPointInput, 'tappedEnding'>,
   ) => NarratedPointRecord;
   setCurrentPossessionRedZone: (isRedZone: boolean) => void;
   updateThrowType: (input: UpdateThrowTypeInput) => void;

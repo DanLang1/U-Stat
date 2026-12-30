@@ -1970,7 +1970,6 @@ describe('advancedTrackingStore', () => {
     jest.mocked(upsertAdvancedLiveSnapshot).mockRejectedValueOnce(saveError);
 
     const { saved } = useAdvancedTrackingStore.getState().recordNarratedPoint({
-      heldPlay: null,
       events: [
         {
           side: 'us',

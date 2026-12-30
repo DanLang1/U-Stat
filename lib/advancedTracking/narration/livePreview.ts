@@ -23,7 +23,7 @@ export function previewHeardPossessions(
 ): HeardPossession[] {
   let steps: NarrationStep[] = [];
   const gameWithPlays = produce(game, (draft) => {
-    const input = { events, heldPlay: null, activePlayers, recordingStartedAt: game.updatedAt };
+    const input = { events, activePlayers, recordingStartedAt: game.updatedAt };
     steps = applyNarratedPoint(draft, input, { newId: generateId, capTiming: NO_CAPS }).steps;
   });
   return getHeardRows(gameWithPlays, steps).filter((row) => row.kind === 'possession');

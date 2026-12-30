@@ -7,8 +7,6 @@ import type { CaptureIntent } from '@/lib/advancedTracking/captureIntentUtils';
 import { getLivePlayState } from '@/lib/advancedTracking/livePlayState';
 import type { HeardWord } from '@/lib/advancedTracking/narration/liveWords';
 import type {
-  HeldPlay,
-  HeldPlayIntent,
   NarratedEvent,
   NarrationPlayer,
   NarrationStep,
@@ -24,9 +22,9 @@ import {
   requestNarrationRead,
 } from '@/lib/advancedTracking/narration/narrationRequest';
 import {
-  isStandInGoalInGame,
-  type StandInGoal,
-} from '@/lib/advancedTracking/narration/standInGoal';
+  isStandInInGame,
+  type StandInEnding,
+} from '@/lib/advancedTracking/narration/standInEnding';
 import { getCurrentPoint } from '@/lib/advancedTracking/trackingUtils';
 import type { PlayerRef } from '@/lib/advancedTracking/types';
 import { reportError, reportHydrationError } from '@/lib/sentry';
@@ -50,9 +48,8 @@ export interface PendingNarration {
   progress: NarrationProgress;
   /** Said while it was still being recorded, with no plays from them yet. */
   unreadWords: HeardWord[];
-  heldPlay?: HeldPlay;
-  /** In the game since the user tapped that we scored. */
-  standInGoal?: StandInGoal;
+  /** In the game since the user tapped how the possession ended. */
+  standIn?: StandInEnding;
 }
 
 /** What was heard in a recording whose plays are in the game. */
@@ -81,13 +78,11 @@ interface PendingNarrationsState {
   /** By narration ID. Not persisted, because a restart ends the requests. */
   readings: Record<string, NarrationReading>;
   addPendingNarration: (narration: PendingNarration) => void;
-  /** Puts the plays in the game, then the held play. */
+  /** Puts the plays in the game. */
   readPendingNarration: (id: string) => Promise<void>;
   deletePendingNarration: (id: string) => void;
-  holdPlay: (id: string, intent: HeldPlayIntent) => void;
-  undoHeldPlay: (id: string) => void;
-  /** Ends the point for us, so the game can go on while the recording is being read. */
-  recordStandInGoal: (id: string) => void;
+  /** Lets the game go on while the recording is being read. */
+  endPossession: (id: string, ending: 'goal' | 'turnover') => void;
   markPlaysChecked: (actionIds: string[]) => void;
   /** Deletes their recordings too. */
   clearReadNarrations: () => void;
@@ -102,10 +97,10 @@ export const getNarrationReading = (
 
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 
-function recordUnknownGoal(): StandInGoal {
+function recordStandIn(ending: 'goal' | 'turnover'): StandInEnding {
   const { currentGame, recordCaptureIntent } = useAdvancedTrackingStore.getState();
   const point = getCurrentPoint(currentGame);
-  if (currentGame == null || point == null) throw new Error('No point to score in.');
+  if (currentGame == null || point == null) throw new Error('No point to end a possession in.');
   const record = (intent: CaptureIntent) => {
     const result = recordCaptureIntent(intent);
     if (!result.ok) throw new Error(`Cannot record a stand-in ${intent.kind}: ${result.reason}.`);
@@ -115,7 +110,9 @@ function recordUnknownGoal(): StandInGoal {
   return {
     pointId: point.id,
     pickupId: hasHolder ? null : record({ kind: 'pickup', player: UNKNOWN_PLAYER }),
-    goalId: record({ kind: 'goal', scorer: UNKNOWN_PLAYER }),
+    throwId: record(
+      ending === 'goal' ? { kind: 'goal', scorer: UNKNOWN_PLAYER } : { kind: 'throwaway' },
+    ),
   };
 }
 
@@ -145,12 +142,6 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
     persist(
       (set, get) => {
         const getPendingNarration = (id: string) => findNarration(get().pendingNarrations, id);
-
-        const setHeldPlay = (id: string, heldPlay: HeldPlay | undefined) => {
-          set((state) => {
-            findNarration(state.pendingNarrations, id).heldPlay = heldPlay;
-          });
-        };
 
         const setReading = (id: string, reading: NarrationReading) => {
           set((state) => {
@@ -210,14 +201,12 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               return;
             }
 
-            const { currentGameId, currentGame, recordNarratedPoint, replaceStandInGoal } =
+            const { currentGameId, currentGame, recordNarratedPoint, replaceStandIn } =
               useAdvancedTrackingStore.getState();
-            const { heldPlay = null, standInGoal } = getPendingNarration(id);
-            const isScored =
-              currentGame != null &&
-              standInGoal != null &&
-              isStandInGoalInGame(currentGame, standInGoal);
-            const isPointLive = isScored || getCurrentPoint(currentGame)?.id === pointId;
+            const { standIn } = getPendingNarration(id);
+            const hasStandIn =
+              currentGame != null && standIn != null && isStandInInGame(currentGame, standIn);
+            const isPointLive = hasStandIn || getCurrentPoint(currentGame)?.id === pointId;
             // The user can leave for another game while the recording is being read.
             if (currentGameId == null || !isPointLive) {
               setReading(id, IDLE);
@@ -227,9 +216,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             let record: NarratedPointRecord;
             try {
               const plays = { events, activePlayers, recordingStartedAt };
-              record = isScored
-                ? replaceStandInGoal(standInGoal, plays)
-                : recordNarratedPoint({ ...plays, heldPlay });
+              record = hasStandIn ? replaceStandIn(standIn, plays) : recordNarratedPoint(plays);
             } catch (error) {
               reportError('narration-save', error);
               setReading(id, {
@@ -270,14 +257,10 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             deleteAudio(audioFileName);
           },
 
-          holdPlay: (id, intent) => setHeldPlay(id, { intent, tappedAt: Date.now() }),
-
-          undoHeldPlay: (id) => setHeldPlay(id, undefined),
-
-          recordStandInGoal: (id) => {
-            const standInGoal = recordUnknownGoal();
+          endPossession: (id, ending) => {
+            const standIn = recordStandIn(ending);
             set((state) => {
-              findNarration(state.pendingNarrations, id).standInGoal = standInGoal;
+              findNarration(state.pendingNarrations, id).standIn = standIn;
             });
           },
 

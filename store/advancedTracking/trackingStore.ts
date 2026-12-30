@@ -39,7 +39,7 @@ import {
   applyNarratedPoint,
   type NarrationStep,
 } from '@/lib/advancedTracking/narration/narratedEvents';
-import { replaceStandInGoal } from '@/lib/advancedTracking/narration/standInGoal';
+import { replaceStandIn } from '@/lib/advancedTracking/narration/standInEnding';
 import { deriveRosterParticipantSyncPlan } from '@/lib/advancedTracking/participantSync';
 import type { AdvancedGameHistorySnapshot } from '@/lib/advancedTracking/persistenceTypes';
 import {
@@ -687,19 +687,22 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
           return { steps, identifiedActionIds, saved: persistCurrentLiveGame() };
         },
 
-        replaceStandInGoal: (standInGoal, input) => {
+        replaceStandIn: (standIn, input) => {
           const now = Date.now();
           let steps!: NarrationStep[];
           let identifiedActionIds!: string[];
           set((state) => {
             const result = writeLiveGame(state, now, (liveGame) =>
-              replaceStandInGoal(liveGame, standInGoal, input, {
+              replaceStandIn(liveGame, standIn, input, {
                 newId: generateId,
                 capTiming: getCapTiming(),
               }),
             );
-            const { pickupId, goalId } = standInGoal;
-            replaceUndoEntries(state.undoStack, [pickupId, goalId], result.undoEntries);
+            const { pickupId, throwId } = standIn;
+            replaceUndoEntries(state.undoStack, [pickupId, throwId], result.undoEntries);
+            if (result.isHalftimeBreakActive) {
+              setHalftimeBreakActive(state, true);
+            }
             steps = result.steps;
             identifiedActionIds = result.identifiedActionIds;
           });

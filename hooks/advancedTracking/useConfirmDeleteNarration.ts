@@ -1,5 +1,4 @@
 import { useAlert } from '@/components/ui/AlertProvider';
-import { getHeldPlayLabel } from '@/lib/advancedTracking/narration/narratedEvents';
 import {
   type PendingNarration,
   useTrackedPendingNarrationsStore,
@@ -12,7 +11,7 @@ export function useConfirmDeleteNarration(narration: PendingNarration): () => vo
   return () =>
     showAlert({
       title: 'Delete this recording?',
-      message: getDeleteMessage(narration),
+      message: "Its plays won't be saved.",
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -22,9 +21,4 @@ export function useConfirmDeleteNarration(narration: PendingNarration): () => vo
         },
       ],
     });
-}
-
-function getDeleteMessage({ heldPlay, activePlayers }: PendingNarration): string {
-  if (heldPlay == null) return "Its plays won't be saved.";
-  return `Its plays and your tap (${getHeldPlayLabel(heldPlay, activePlayers)}) won't be saved.`;
 }

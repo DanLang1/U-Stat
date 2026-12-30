@@ -452,22 +452,6 @@ describe('narrating a game', () => {
     expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
   });
 
-  it('asks before starting over loses a defense tap', async () => {
-    const answerRecording = holdServerAnswer();
-    await recordPossession();
-    await openDefense();
-    await user.press(screen.getByTestId('defense-opp-goal'));
-    await answerRecording([]);
-
-    await user.press(await screen.findByRole('button', { name: 'Start over' }));
-
-    expect(
-      screen.getByText("Its plays and your tap (Opponent goal) won't be saved."),
-    ).toBeVisible();
-    await user.press(screen.getByText('Delete recording'));
-    expect(screen.getByRole('button', { name: 'Record' })).toBeEnabled();
-  });
-
   it('drops a play from the list once it is undone', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
     await recordPossession();
@@ -528,48 +512,64 @@ describe('narrating a game', () => {
     expect(await screen.findByText('Plays saved')).toBeVisible();
   });
 
-  it('takes a defense tap while the recording is still being read', async () => {
+  it('lets the user track defense and set the next line while the recording is read', async () => {
     const answerRecording = holdServerAnswer();
 
     await recordPossession();
     await openDefense();
-    expect(screen.getByText('Reading your recording')).toBeVisible();
-    await user.press(screen.getByTestId('defense-opp-turn'));
-    expect(screen.getByText('Opponent turnover')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Reading your recording' })).toBeDisabled();
-
-    await answerRecording(PASS_THEN_THROWAWAY);
-
-    expect(await screen.findByRole('button', { name: 'Record' })).toBeEnabled();
-    expect(screen.getByText('We have the disc')).toBeVisible();
-    expect(getPossessions()).toHaveLength(2);
-  });
-
-  it('can undo the defense tap before the recording is read', async () => {
-    const answerRecording = holdServerAnswer();
-    await recordPossession();
-    await openDefense();
+    expect(screen.getByText('Reading point 1')).toBeVisible();
     await user.press(screen.getByTestId('defense-opp-goal'));
+    expect(screen.getByTestId('between-point-start-next')).toBeVisible();
 
-    await user.press(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByTestId('defense-opp-goal')).toBeVisible();
     await answerRecording(PASS_THEN_THROWAWAY);
 
-    expect(await screen.findByTestId('tracker-last-action-card')).toBeVisible();
-    expect(getPossessions()).toHaveLength(1);
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+    expect(screen.getByTestId('between-point-start-next')).toBeVisible();
+    expect(getRecordedActions().at(-1)).toMatchObject({ thrower: participantRef('blair') });
   });
 
-  it('says which tap did not fit when the recording never lost the disc', async () => {
+  it('records the next possession while the last one is still unread', async () => {
+    const failed = holdServerFailure();
+    await recordPossession();
+    await openDefense();
+    await failed();
+    await user.press(screen.getByTestId('defense-opp-turn'));
+    expect(screen.getByRole('button', { name: "Point 1 isn't read yet" })).toBeVisible();
+
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      jsonResponse({
+        events: [
+          heardEvent({ result: 'pickup', thrower: 'Casey' }),
+          heardEvent({ result: 'goal', thrower: 'Casey', receiver: 'Alex' }),
+        ],
+      }),
+    );
+    await recordAndStop();
+    expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
+
+    jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
+    await user.press(screen.getByRole('button', { name: "Point 1 isn't read yet" }));
+    await user.press(screen.getByText('Read recording'));
+
+    expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+    const endings = getPossessions().map(({ actions }) => actions.at(-1));
+    expect(endings).toMatchObject([
+      { result: 'throwaway', thrower: participantRef('blair') },
+      { result: 'throwaway' },
+      { result: 'goal', toPlayer: participantRef('alex') },
+    ]);
+  });
+
+  it('goes back to waiting for the plays when the user undoes the turnover', async () => {
     const answerRecording = holdServerAnswer();
     await recordPossession();
     await openDefense();
-    await user.press(screen.getByTestId('defense-opp-turn'));
+
+    await user.press(screen.getByTestId('tracker-undo-button'));
+    expect(screen.getByTestId('narration-waiting')).toBeVisible();
 
     await answerRecording([heardEvent({ thrower: 'Alex', receiver: 'Blair' })]);
-
     expect(await screen.findByText('Blair has the disc')).toBeVisible();
-    await user.press(screen.getByRole('button', { name: '1 to check' }));
-    expect(screen.getByText(/^Not saved. You tapped this\./)).toBeVisible();
   });
 
   it('reads a recording again after the upload fails', async () => {

@@ -3,7 +3,6 @@ import { NarrationMainButton } from '@/components/advancedTracking/NarrationMain
 import { NarrationPointLayout } from '@/components/advancedTracking/NarrationPointLayout';
 import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
 import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
-import { useConfirmDeleteNarration } from '@/hooks/advancedTracking/useConfirmDeleteNarration';
 import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 import {
   type PendingNarration,
@@ -23,12 +22,6 @@ export function NarrationNothingHeard({
   narration,
 }: NarrationNothingHeardProps) {
   const { readPendingNarration, deletePendingNarration } = useTrackedPendingNarrationsStore();
-  const confirmDelete = useConfirmDeleteNarration(narration);
-
-  const startOver = () => {
-    if (narration.heldPlay == null) deletePendingNarration(narration.id);
-    else confirmDelete();
-  };
 
   return (
     <NarrationPointLayout
@@ -48,7 +41,7 @@ export function NarrationNothingHeard({
         testID="narration-start-over"
         label="Start over"
         icon="restart"
-        onPress={startOver}
+        onPress={() => deletePendingNarration(narration.id)}
       />
     </NarrationPointLayout>
   );

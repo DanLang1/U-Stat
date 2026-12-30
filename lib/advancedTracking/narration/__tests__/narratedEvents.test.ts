@@ -14,7 +14,6 @@ import {
 
 import {
   applyNarratedPoint,
-  type HeldPlay,
   NARRATED_RESULTS,
   type NarratedEvent,
   type NarrationStep,
@@ -36,11 +35,7 @@ function heard(event: Partial<NarratedEvent> & Pick<NarratedEvent, 'result'>): N
   };
 }
 
-function narrate(
-  game: AdvancedTrackedGame,
-  events: NarratedEvent[],
-  heldPlay: HeldPlay | null = null,
-) {
+function narrate(game: AdvancedTrackedGame, events: NarratedEvent[]) {
   let nextId = 0;
   let steps: NarrationStep[] = [];
   let identifiedActionIds: string[] = [];
@@ -49,7 +44,6 @@ function narrate(
       draft,
       {
         events,
-        heldPlay,
         activePlayers: ADVANCED_TEST_PARTICIPANTS,
         recordingStartedAt: RECORDING_STARTED_AT,
       },
@@ -461,72 +455,6 @@ describe('applyNarratedPoint', () => {
         actionId: possessions[0].actions.at(-1)?.id,
       },
     ]);
-  });
-});
-
-describe('a play tapped before the recording was read', () => {
-  const blockByCasey: HeldPlay = {
-    intent: { kind: 'block', defender: participantRef('casey') },
-    tappedAt: RECORDING_STARTED_AT + 20_000,
-  };
-
-  it('goes into the game after the narrated plays', () => {
-    const { steps, possessions } = narrate(
-      arrangeReceivedPull(),
-      [
-        heard({ result: 'pickup', thrower: 'Alex' }),
-        heard({ result: 'throwaway', thrower: 'Alex', atSeconds: 8 }),
-      ],
-      blockByCasey,
-    );
-
-    expect(steps.map((step) => step.label)).toEqual(['Alex picks up', 'Alex throwaway']);
-    expect(possessions[1].actions.at(-1)).toMatchObject({
-      result: 'block',
-      defender: participantRef('casey'),
-      recordedAt: blockByCasey.tappedAt,
-    });
-  });
-
-  it('is left for the user to check when the recording never lost the disc', () => {
-    const { steps, possessions } = narrate(
-      arrangeReceivedPull(),
-      [heard({ result: 'pickup', thrower: 'Alex' })],
-      blockByCasey,
-    );
-
-    expect(steps.at(-1)).toMatchObject({
-      kind: 'rejected',
-      label: 'Casey block',
-      note: 'You tapped this. The opponent does not have the disc',
-      saidAtSeconds: null,
-    });
-    expect(possessions).toHaveLength(1);
-    expect(possessions[0].actions.at(-1)).toMatchObject({ kind: 'disc_pickup' });
-  });
-});
-
-describe('a play both narrated and tapped', () => {
-  it('counts once and needs no check', () => {
-    const { steps, possessions } = narrate(
-      arrangeReceivedPull(),
-      [
-        heard({ result: 'pickup', thrower: 'Alex' }),
-        heard({ result: 'throwaway', thrower: 'Alex' }),
-        heard({ side: 'opponent', result: 'goal' }),
-      ],
-      {
-        intent: { kind: 'anonymous-opponent-goal' },
-        tappedAt: RECORDING_STARTED_AT + 20_000,
-      },
-    );
-
-    expect(steps.map((step) => step.label)).toEqual([
-      'Alex picks up',
-      'Alex throwaway',
-      'Opponent goal',
-    ]);
-    expect(possessions).toHaveLength(2);
   });
 });
 

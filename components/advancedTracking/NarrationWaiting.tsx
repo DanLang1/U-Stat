@@ -5,7 +5,6 @@ import { NarrationSideButton } from '@/components/advancedTracking/NarrationSide
 import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
 import { NarrationUnreadStatus } from '@/components/advancedTracking/NarrationUnreadStatus';
 import { useTheme } from '@/context/ThemeContext';
-import { getHeldPlayLabel } from '@/lib/advancedTracking/narration/narratedEvents';
 import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 import {
   getNarrationReading,
@@ -17,29 +16,23 @@ interface NarrationWaitingProps {
   game: AdvancedTrackedGame;
   activePlayers: Participant[];
   narration: PendingNarration;
-  onDefensePress: () => void;
 }
 
-/** Until the recording is read, the app cannot tell whether we scored or lost the disc. */
-export function NarrationWaiting({
-  game,
-  activePlayers,
-  narration,
-  onDefensePress,
-}: NarrationWaitingProps) {
+/**
+ * Until the recording is read, only the user can say whether we scored or lost the disc. The game
+ * goes on once they do.
+ */
+export function NarrationWaiting({ game, activePlayers, narration }: NarrationWaitingProps) {
   const { palette } = useTheme();
-  const { readings, readPendingNarration, undoHeldPlay, recordStandInGoal } =
-    useTrackedPendingNarrationsStore();
-  const { heldPlay, progress, unreadWords } = narration;
+  const { readings, readPendingNarration, endPossession } = useTrackedPendingNarrationsStore();
+  const { progress, unreadWords } = narration;
   const isReading = getNarrationReading(readings, narration.id).phase !== 'idle';
-  const caption =
-    heldPlay == null ? 'Waiting for plays' : getHeldPlayLabel(heldPlay, narration.activePlayers);
 
   return (
     <NarrationPointLayout
       testID="narration-waiting"
       game={game}
-      caption={caption}
+      caption="Waiting for plays"
       activePlayers={activePlayers}
       status={!isReading && <NarrationUnreadStatus narration={narration} />}>
       <NarrationHeardSoFar
@@ -50,26 +43,16 @@ export function NarrationWaiting({
         mutedColor={palette.textMuted}
       />
       <NarrationSideButtonRow>
-        {heldPlay == null ? (
-          <>
-            <NarrationSideButton
-              testID="narration-we-scored"
-              label="We scored"
-              onPress={() => recordStandInGoal(narration.id)}
-            />
-            <NarrationSideButton
-              testID="narration-defense-button"
-              label="Defense"
-              onPress={onDefensePress}
-            />
-          </>
-        ) : (
-          <NarrationSideButton
-            testID="narration-undo"
-            label="Undo"
-            onPress={() => undoHeldPlay(narration.id)}
-          />
-        )}
+        <NarrationSideButton
+          testID="narration-we-scored"
+          label="We scored"
+          onPress={() => endPossession(narration.id, 'goal')}
+        />
+        <NarrationSideButton
+          testID="narration-defense-button"
+          label="Defense"
+          onPress={() => endPossession(narration.id, 'turnover')}
+        />
       </NarrationSideButtonRow>
       <NarrationMainButton
         testID="narration-read"

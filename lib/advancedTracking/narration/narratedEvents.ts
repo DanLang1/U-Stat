@@ -63,7 +63,7 @@ export interface NarrationStep {
   label: string;
   /** Why the step needs a look; null when it was clear, or once the user has fixed it. */
   note: string | null;
-  /** Where in the recording it was said; null for the held play, which was tapped. */
+  /** Where in the recording it was said; null for a play added because of a tap. */
   saidAtSeconds: number | null;
   /** The action it became in the game; null for a rejected one. */
   actionId: string | null;
@@ -71,23 +71,17 @@ export interface NarrationStep {
   intendedReceiverId?: string;
 }
 
-export type HeldPlayIntent = Extract<
-  CaptureIntent,
-  { kind: 'block' | 'anonymous-opponent-goal' | 'anonymous-opponent-turnover' }
->;
-
-/** What the user tapped while the recording before it was still being read. */
-export interface HeldPlay {
-  intent: HeldPlayIntent;
-  tappedAt: number;
+/** How the user said our possession ended, before the recording of it was read. */
+interface TappedEnding {
+  kind: 'goal' | 'turnover';
+  /** Ms epoch. */
+  at: number;
 }
 
 export interface NarratedPointInput {
   events: NarratedEvent[];
-  /** Goes into the game after the events. */
-  heldPlay: HeldPlay | null;
-  /** When the user tapped that we scored (ms epoch), which ends the point whatever was heard. */
-  scoredAt?: number;
+  /** Decides how the last possession ended, whatever was heard. */
+  tappedEnding?: TappedEnding;
   /** The players on the field, by the names the server was given. */
   activePlayers: NarrationPlayer[];
   /** When the recording started (ms epoch); event times are offsets from it. */
@@ -119,33 +113,20 @@ const REJECTION_NOTES: Record<CaptureIntentRejection, string> = {
 const MISSING_PLAYER_NOTE = 'Player not named or not on the field';
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 const MISSING_THROWER_NOTE = 'Not clear who threw it';
-const TAPPED_GOAL_NOTE = 'You tapped that we scored';
+const TAPPED_ENDING_NOTES: Record<TappedEnding['kind'], string> = {
+  goal: 'You tapped that we scored',
+  turnover: 'You tapped that we lost the disc',
+};
 
-const endsPointForOpponent = ({ side, result }: NarratedEvent) =>
-  side === 'opponent' ? result === 'goal' : result === 'callahan';
+function contradictsTap({ side, result }: NarratedEvent, tapped: TappedEnding): boolean {
+  if (result !== 'goal' && result !== 'callahan') return false;
+  const isOurPoint = (side === 'us') === (result === 'goal');
+  return tapped.kind === 'turnover' || !isOurPoint;
+}
 
 function getThrowResult(result: NarratedResult): ThrowResult | null {
   if (result === 'pickup') return null;
   return result === 'fifty-fifty' ? 'drop' : result;
-}
-
-export function getHeldPlayLabel({ intent }: HeldPlay, players: NarrationPlayer[]): string {
-  switch (intent.kind) {
-    case 'anonymous-opponent-goal':
-      return 'Opponent goal';
-    case 'anonymous-opponent-turnover':
-      return 'Opponent turnover';
-    case 'block': {
-      const { defender } = intent;
-      const player =
-        defender?.refType === 'participant'
-          ? players.find(({ id }) => id === defender.participantId)
-          : null;
-      return `${player?.name ?? 'Unknown'} block`;
-    }
-    default:
-      return assertNever(intent, 'Unsupported held play');
-  }
 }
 
 type NameOf = (ref: PlayerRef | null) => string;
@@ -237,6 +218,13 @@ function planOpponentPlay(
   }
 }
 
+/** Null for a play that leaves the opponent with the disc. */
+export function getNarratedEndingLabel({ result, defender }: NarratedEvent): string | null {
+  if (result === 'pickup' || result === 'complete') return null;
+  const player = defender == null ? null : UNKNOWN_PLAYER;
+  return planOpponentPlay(result, player, () => defender ?? 'Unknown').label;
+}
+
 /** Names nobody, because our players are listed next to it. */
 const OUR_ENDING_LABELS: Record<EndingThrow['result'], string> = {
   goal: 'Goal',
@@ -260,14 +248,15 @@ export function getOpponentEndingLabel(ending: EndingThrow, nameOf: NameOf): str
 }
 
 /**
- * An event the game state does not allow is skipped and reported as `rejected`, and so is a held
- * play, unless it repeats the last narrated one. A goal the user tapped is added unless it was heard.
+ * An event the game state does not allow is skipped and reported as `rejected`. How the user tapped
+ * the possession ended is added unless it was heard.
  */
 export function applyNarratedPoint(
   game: AdvancedTrackedGame,
   input: NarratedPointInput,
   ctx: NarratedPointWriteContext,
 ): NarratedPointWriteResult {
+  const { tappedEnding } = input;
   const steps: NarrationStep[] = [];
   const undoEntries: ActionUndoEntry[] = [];
   const identifiedActionIds: string[] = [];
@@ -323,8 +312,8 @@ export function applyNarratedPoint(
       addStep({ kind: 'rejected', label, note, actionId: null });
     };
     const recordPlay = (label: string, intent: CaptureIntent) => {
-      if (input.scoredAt != null && endsPointForOpponent(event)) {
-        return rejectPlay(label, TAPPED_GOAL_NOTE);
+      if (tappedEnding != null && contradictsTap(event, tappedEnding)) {
+        return rejectPlay(label, TAPPED_ENDING_NOTES[tappedEnding.kind]);
       }
       const outcome = capture(intent);
       if (!outcome.ok) return rejectPlay(label, REJECTION_NOTES[outcome.reason]);
@@ -446,19 +435,29 @@ export function applyNarratedPoint(
     else replayOpponentPlay();
   });
 
-  const addTappedGoal = () => {
+  const addTappedEnding = ({ kind }: TappedEnding) => {
     const addPlay = (label: string, intent: CaptureIntent) => {
       const outcome = capture(intent);
       if (!outcome.ok) throw new Error(`Cannot add "${label}": ${outcome.reason}.`);
       const { actionId } = outcome;
       const saidAtSeconds =
         steps.findLast((step) => step.actionId === actionId)?.saidAtSeconds ?? null;
-      steps.push({ kind: 'added', label, note: TAPPED_GOAL_NOTE, saidAtSeconds, actionId });
+      steps.push({
+        kind: 'added',
+        label,
+        note: TAPPED_ENDING_NOTES[kind],
+        saidAtSeconds,
+        actionId,
+      });
     };
 
     if (!ourTeamHasDisc()) addPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
     const holder = getHolder();
     if (holder == null) addPlay('Unknown picks up', { kind: 'pickup', player: UNKNOWN_PLAYER });
+    if (kind === 'turnover') {
+      addPlay(`${nameOf(holder)} throwaway`, { kind: 'throwaway' });
+      return;
+    }
     // The last catch heard was most likely the goal.
     const isCaughtForGoal = holder != null && canAmendCaughtPass(game).ok;
     addPlay(
@@ -469,30 +468,11 @@ export function applyNarratedPoint(
     );
   };
 
-  if (input.scoredAt != null && !getLivePlayState(game).pointIsOver) {
-    saidAt = Math.max(saidAt, input.scoredAt);
-    addTappedGoal();
-  }
-
-  if (input.heldPlay != null) {
-    const { intent, tappedAt } = input.heldPlay;
-    saidAt = Math.max(saidAt, tappedAt);
-    // Checked first because the game reads a block while we have the disc as the opponent's.
-    const isOurDisc = ourTeamHasDisc() && !getLivePlayState(game).pointIsOver;
-    const outcome = isOurDisc
-      ? ({ ok: false, reason: 'possession-over' } as const)
-      : capture(intent);
-    const label = getHeldPlayLabel(input.heldPlay, input.activePlayers);
-    const wasAlsoNarrated = steps.at(-1)?.label === label;
-    if (!outcome.ok && !wasAlsoNarrated) {
-      steps.push({
-        kind: 'rejected',
-        label,
-        note: `You tapped this. ${REJECTION_NOTES[outcome.reason]}`,
-        saidAtSeconds: null,
-        actionId: null,
-      });
-    }
+  const { pointIsOver } = getLivePlayState(game);
+  const isTappedEndingHeard = tappedEnding?.kind === 'goal' ? pointIsOver : !ourTeamHasDisc();
+  if (tappedEnding != null && !isTappedEndingHeard) {
+    saidAt = Math.max(saidAt, tappedEnding.at);
+    addTappedEnding(tappedEnding);
   }
 
   return { steps, identifiedActionIds, undoEntries, isHalftimeBreakActive };

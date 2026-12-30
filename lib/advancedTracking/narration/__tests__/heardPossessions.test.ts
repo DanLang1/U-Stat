@@ -37,7 +37,6 @@ function narrate(events: NarratedEvent[]) {
       draft,
       {
         events,
-        heldPlay: null,
         activePlayers: ADVANCED_TEST_PARTICIPANTS,
         recordingStartedAt: 0,
       },

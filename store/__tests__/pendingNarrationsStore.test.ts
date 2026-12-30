@@ -82,7 +82,7 @@ describe('reading a pending narration', () => {
     pointId = arrangeAdvancedPickupGame({ startedAt: Date.now() }).points[0].id;
   });
 
-  it('saves the plays, then the play tapped while they were being read', async () => {
+  it('puts the plays ahead of one tapped while they were being read', async () => {
     let answer = (_response: Response) => {};
     jest.spyOn(global, 'fetch').mockReturnValue(
       new Promise((resolve) => {
@@ -90,11 +90,13 @@ describe('reading a pending narration', () => {
       }),
     );
     const { id } = addNarration(pointId);
-    const { readPendingNarration, holdPlay } = usePendingNarrationsStore.getState();
+    const { readPendingNarration, endPossession } = usePendingNarrationsStore.getState();
 
     const read = readPendingNarration(id);
-    holdPlay(id, { kind: 'block', defender: participantRef('casey') });
-    expect(getPossessions()).toHaveLength(1);
+    endPossession(id, 'turnover');
+    useAdvancedTrackingStore
+      .getState()
+      .recordCaptureIntent({ kind: 'block', defender: participantRef('casey') });
     answer(jsonResponse({ events: PASS_THEN_THROWAWAY }));
     await read;
 
@@ -109,36 +111,30 @@ describe('reading a pending narration', () => {
     expect(readNarrations).toMatchObject([{ id, pointId, steps: [{}, {}] }]);
   });
 
-  it('keeps the recording and the tapped play when the upload fails, and can read it again', async () => {
+  it('keeps the recording when the upload fails, and can read it again', async () => {
     const fetchMock = mockHeardEvents(PASS_THEN_THROWAWAY);
     fetchMock.mockRejectedValueOnce(new Error('Failed to connect'));
     const { id } = addNarration(pointId);
-    const { readPendingNarration, holdPlay } = usePendingNarrationsStore.getState();
-    holdPlay(id, { kind: 'anonymous-opponent-turnover' });
+    const { readPendingNarration } = usePendingNarrationsStore.getState();
 
     await readPendingNarration(id);
     expect(getReading(id)).toEqual({
       phase: 'idle',
       errorMessage: 'No connection. Your recording is saved.',
     });
-    expect(getPossessions()).toHaveLength(1);
     expect(mockAudioFiles.size).toBe(1);
 
     await readPendingNarration(id);
-    expect(getPossessions()).toHaveLength(2);
+    expect(getPossessions()[0].actions.at(-1)).toMatchObject({ result: 'throwaway' });
   });
 
-  it('keeps the recording and the tapped play when no plays were heard', async () => {
+  it('keeps the recording when no plays were heard', async () => {
     mockHeardEvents([]);
     const { id } = addNarration(pointId);
-    const { readPendingNarration, holdPlay } = usePendingNarrationsStore.getState();
-    holdPlay(id, { kind: 'anonymous-opponent-goal' });
 
-    await readPendingNarration(id);
+    await usePendingNarrationsStore.getState().readPendingNarration(id);
 
-    const { pendingNarrations } = usePendingNarrationsStore.getState();
     expect(getReading(id)).toEqual({ phase: 'nothing-heard' });
-    expect(pendingNarrations[0].heldPlay?.intent).toEqual({ kind: 'anonymous-opponent-goal' });
     expect(mockAudioFiles.size).toBe(1);
   });
 
@@ -271,11 +267,11 @@ describe('reading a pending narration', () => {
       heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey' }),
     ]);
     const { id } = addNarration(pointId);
-    const { recordStandInGoal, readPendingNarration } = usePendingNarrationsStore.getState();
+    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
     const { recordPull, undoLastOperation } = useAdvancedTrackingStore.getState();
     const [{ lines }] = useAdvancedTrackingStore.getState().currentGame!.points;
 
-    recordStandInGoal(id);
+    endPossession(id, 'goal');
     recordPull({ lines, puller: participantRef('alex'), result: 'inbound' });
     await readPendingNarration(id);
 
@@ -295,7 +291,7 @@ describe('reading a pending narration', () => {
   it('saves the plays as usual once the user has undone the goal they tapped', async () => {
     mockHeardEvents(PASS_THEN_THROWAWAY);
     const { id } = addNarration(pointId);
-    usePendingNarrationsStore.getState().recordStandInGoal(id);
+    usePendingNarrationsStore.getState().endPossession(id, 'goal');
     useAdvancedTrackingStore.getState().undoLastOperation();
 
     await usePendingNarrationsStore.getState().readPendingNarration(id);
@@ -305,9 +301,9 @@ describe('reading a pending narration', () => {
 
   it('keeps one recording waiting while another is read', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Failed to connect'));
-    const { recordStandInGoal, readPendingNarration } = usePendingNarrationsStore.getState();
+    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
     addNarration(pointId, 'offline');
-    recordStandInGoal('offline');
+    endPossession('offline', 'goal');
     await readPendingNarration('offline');
 
     addNarration(pointId, 'reading');

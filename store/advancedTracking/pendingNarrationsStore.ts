@@ -6,10 +6,13 @@ import { immer } from 'zustand/middleware/immer';
 import type { CaptureIntent } from '@/lib/advancedTracking/captureIntentUtils';
 import { getLivePlayState } from '@/lib/advancedTracking/livePlayState';
 import type { HeardWord } from '@/lib/advancedTracking/narration/liveWords';
-import type {
-  NarratedEvent,
-  NarrationPlayer,
-  NarrationStep,
+import {
+  isLeftOutForTap,
+  type NarratedEvent,
+  type NarrationPlayer,
+  type NarrationStep,
+  type TapDisagreement,
+  type TappedEndingKind,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import {
   createNarrationAudioPart,
@@ -60,6 +63,8 @@ export interface ReadNarration {
   audioFileName: string;
   waveform: number[];
   steps: NarrationStep[];
+  /** Null when the tap and the recording agree, or once the user has said which is right. */
+  disagreement: TapDisagreement | null;
 }
 
 export type NarrationReading =
@@ -82,7 +87,9 @@ interface PendingNarrationsState {
   readPendingNarration: (id: string) => Promise<void>;
   deletePendingNarration: (id: string) => void;
   /** Lets the game go on while the recording is being read. */
-  endPossession: (id: string, ending: 'goal' | 'turnover') => void;
+  endPossession: (id: string, ending: TappedEndingKind) => void;
+  /** Keeps the user's tap or puts in what the recording says, whichever fits their answer. */
+  settleDisagreement: (id: string, didWeScore: boolean) => Promise<void>;
   markPlaysChecked: (actionIds: string[]) => void;
   /** Deletes their recordings too. */
   clearReadNarrations: () => void;
@@ -97,7 +104,7 @@ export const getNarrationReading = (
 
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 
-function recordStandIn(ending: 'goal' | 'turnover'): StandInEnding {
+function recordStandIn(ending: TappedEndingKind): StandInEnding {
   const { currentGame, recordCaptureIntent } = useAdvancedTrackingStore.getState();
   const point = getCurrentPoint(currentGame);
   if (currentGame == null || point == null) throw new Error('No point to end a possession in.');
@@ -131,6 +138,15 @@ function deleteAudio(audioFileName: string) {
   } catch (error) {
     // A leftover file is harmless.
     reportError('narration-audio-delete', error);
+  }
+}
+
+async function waitUntilSaved({ saved }: NarratedPointRecord) {
+  try {
+    await saved;
+  } catch (error) {
+    // The plays are in the live game, and its next change saves them again.
+    reportError('narration-save', error);
   }
 }
 
@@ -226,10 +242,17 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               return;
             }
 
-            const { steps, identifiedActionIds } = record;
+            const { steps, identifiedActionIds, disagreement } = record;
             set((state) => {
               state.readings[id] = { phase: 'saving' };
-              state.readNarrations.push({ id, pointId, audioFileName, waveform, steps });
+              state.readNarrations.push({
+                id,
+                pointId,
+                audioFileName,
+                waveform,
+                steps,
+                disagreement,
+              });
             });
             get().markPlaysChecked(identifiedActionIds);
             const { readNarrations } = get();
@@ -242,12 +265,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               ),
             });
             deleteRecordings(clearNarrations);
-            try {
-              await record.saved;
-            } catch (error) {
-              // The plays are in the live game, and its next change saves them again.
-              reportError('narration-save', error);
-            }
+            await waitUntilSaved(record);
             removePendingNarration(id);
           },
 
@@ -262,6 +280,39 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             set((state) => {
               findNarration(state.pendingNarrations, id).standIn = standIn;
             });
+          },
+
+          settleDisagreement: async (id, didWeScore) => {
+            const narration = get().readNarrations.find((read) => read.id === id);
+            const disagreement = narration?.disagreement;
+            if (narration == null || disagreement == null) {
+              throw new Error(`Nothing to settle in narration "${id}".`);
+            }
+            const settle = (steps: NarrationStep[]) =>
+              set({
+                readNarrations: get().readNarrations.map((read) =>
+                  read.id === id ? { ...read, steps, disagreement: null } : read,
+                ),
+              });
+            const { tapped, addedActionIds, leftOut } = disagreement;
+            const stepsInGame = narration.steps.filter(
+              (step) => !isLeftOutForTap(step, disagreement),
+            );
+
+            const isTapRight = didWeScore === (tapped === 'goal');
+            if (isTapRight) {
+              settle(stepsInGame);
+              return;
+            }
+
+            const { undoLastOperation, recordNarratedPoint } = useAdvancedTrackingStore.getState();
+            addedActionIds.forEach(() => undoLastOperation());
+            const record = recordNarratedPoint(leftOut);
+            const heardSteps = stepsInGame.filter(
+              ({ actionId }) => actionId == null || !addedActionIds.includes(actionId),
+            );
+            settle([...heardSteps, ...record.steps]);
+            await waitUntilSaved(record);
           },
 
           markPlaysChecked: (actionIds) => {

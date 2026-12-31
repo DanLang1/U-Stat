@@ -14,10 +14,11 @@ import {
   getOpponentEndingLabel,
   isEndingThrow,
   type NarratedEvent,
-  type NarratedPointInput,
+  type NarratedPlays,
   type NarratedPointWriteContext,
   type NarratedPointWriteResult,
   type NarrationStep,
+  splitAfterOurLastPlay,
 } from './narratedEvents';
 
 /**
@@ -44,13 +45,13 @@ export function isStandInInGame(
 }
 
 /**
- * Puts the plays of a recording in the game where their stand-in is. Once the game has gone on, how
- * the possession ended stays as the user tapped it, whatever was heard.
+ * Puts the plays of a recording in the game where their stand-in is. How the possession ended stays
+ * as the user tapped it, whatever was heard.
  */
 export function replaceStandIn(
   game: AdvancedTrackedGame,
   standIn: StandInEnding,
-  input: Omit<NarratedPointInput, 'tappedEnding'>,
+  plays: NarratedPlays,
   ctx: NarratedPointWriteContext,
 ): NarratedPointWriteResult {
   const pointIndex = game.points.findIndex(({ id }) => id === standIn.pointId);
@@ -59,12 +60,17 @@ export function replaceStandIn(
 
   const isGoal = ending.result === 'goal';
   const hasGoneOn = isGoal || hasItems(stoppagesAfter) || hasItems(after);
+  const tappedEnding = {
+    kind: isGoal ? 'goal' : 'turnover',
+    at: ending.recordedAt,
+    hasGoneOn,
+  } as const;
   if (!hasGoneOn) {
     point.possessions = before;
-    return applyNarratedPoint(game, input, ctx);
+    return applyNarratedPoint(game, { ...plays, tappedEnding }, ctx);
   }
 
-  const { ourEvents, opponentEvents } = splitAfterOurLastPlay(input.events);
+  const { ourEvents, opponentEvents } = splitAfterOurLastPlay(plays.events);
   // Plays can only be added to the end of a game whose clock is running.
   const unfinishedPoint: TrackedPoint = {
     ...point,
@@ -79,19 +85,20 @@ export function replaceStandIn(
   };
   const { steps, ...result } = applyNarratedPoint(
     unfinishedGame,
-    {
-      ...input,
-      events: isGoal ? input.events : ourEvents,
-      tappedEnding: { kind: isGoal ? 'goal' : 'turnover', at: ending.recordedAt },
-    },
+    { ...plays, events: isGoal ? plays.events : ourEvents, tappedEnding },
     ctx,
   );
   unfinishedPoint.possessions.at(-1)?.actions.push(...stoppagesAfter);
   point.possessions = [...unfinishedPoint.possessions, ...after];
 
   const opponentSteps = isGoal ? [] : rejectOpponentPlay(game, opponentEvents, after[0]);
-  // The tap already started a halftime break, which can be over by now.
-  return { ...result, steps: [...steps, ...opponentSteps], isHalftimeBreakActive: false };
+  return {
+    ...result,
+    steps: [...steps, ...opponentSteps],
+    disagreement: isGoal ? result.disagreement : null,
+    // The tap already started a halftime break, which can be over by now.
+    isHalftimeBreakActive: false,
+  };
 }
 
 interface SplitPoint {
@@ -126,11 +133,6 @@ function splitAtStandIn(
     stoppagesAfter: actions.slice(endingIndex + 1),
     after: possessions.slice(possessionIndex + 1),
   };
-}
-
-function splitAfterOurLastPlay(events: NarratedEvent[]) {
-  const lastIndex = events.findLastIndex(({ side }) => side === 'us');
-  return { ourEvents: events.slice(0, lastIndex + 1), opponentEvents: events.slice(lastIndex + 1) };
 }
 
 /** The user taps what the opponent did next, so what was said about it needs a look if it differs. */

@@ -37,7 +37,7 @@ import { applyInjurySubs, applyInjurySubUpdate } from '@/lib/advancedTracking/in
 import { addMissedPass } from '@/lib/advancedTracking/missedPassUtils';
 import {
   applyNarratedPoint,
-  type NarrationStep,
+  type NarratedPointWriteResult,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import { replaceStandIn } from '@/lib/advancedTracking/narration/standInEnding';
 import { deriveRosterParticipantSyncPlan } from '@/lib/advancedTracking/participantSync';
@@ -667,33 +667,30 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
           return { ok: true, actionId: visibleActionId };
         },
 
-        recordNarratedPoint: (input) => {
+        recordNarratedPoint: (plays) => {
           const capTiming = getCapTiming();
 
           const now = Date.now();
-          let steps!: NarrationStep[];
-          let identifiedActionIds!: string[];
+          let result!: NarratedPointWriteResult;
           set((state) => {
-            const result = writeLiveGame(state, now, (liveGame) =>
-              applyNarratedPoint(liveGame, input, { newId: generateId, capTiming }),
+            result = writeLiveGame(state, now, (liveGame) =>
+              applyNarratedPoint(liveGame, plays, { newId: generateId, capTiming }),
             );
             pushUndoEntry(state, ...result.undoEntries);
             if (result.isHalftimeBreakActive) {
               setHalftimeBreakActive(state, true);
             }
-            steps = result.steps;
-            identifiedActionIds = result.identifiedActionIds;
           });
-          return { steps, identifiedActionIds, saved: persistCurrentLiveGame() };
+          const { steps, identifiedActionIds, disagreement } = result;
+          return { steps, identifiedActionIds, disagreement, saved: persistCurrentLiveGame() };
         },
 
-        replaceStandIn: (standIn, input) => {
+        replaceStandIn: (standIn, plays) => {
           const now = Date.now();
-          let steps!: NarrationStep[];
-          let identifiedActionIds!: string[];
+          let result!: NarratedPointWriteResult;
           set((state) => {
-            const result = writeLiveGame(state, now, (liveGame) =>
-              replaceStandIn(liveGame, standIn, input, {
+            result = writeLiveGame(state, now, (liveGame) =>
+              replaceStandIn(liveGame, standIn, plays, {
                 newId: generateId,
                 capTiming: getCapTiming(),
               }),
@@ -703,10 +700,9 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
             if (result.isHalftimeBreakActive) {
               setHalftimeBreakActive(state, true);
             }
-            steps = result.steps;
-            identifiedActionIds = result.identifiedActionIds;
           });
-          return { steps, identifiedActionIds, saved: persistCurrentLiveGame() };
+          const { steps, identifiedActionIds, disagreement } = result;
+          return { steps, identifiedActionIds, disagreement, saved: persistCurrentLiveGame() };
         },
 
         setCurrentPossessionRedZone: (isRedZone) => {

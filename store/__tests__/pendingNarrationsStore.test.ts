@@ -1,4 +1,7 @@
-import type { NarratedEvent } from '@/lib/advancedTracking/narration/narratedEvents';
+import type {
+  NarratedEvent,
+  TappedEndingKind,
+} from '@/lib/advancedTracking/narration/narratedEvents';
 import { deriveAdvancedGameSummary } from '@/lib/advancedTracking/summary';
 import { NARRATION_READ_TIMEOUT_MS } from '@/lib/constants';
 import { reportError } from '@/lib/sentry';
@@ -312,5 +315,71 @@ describe('reading a pending narration', () => {
 
     expect(getReading('offline').phase).toBe('idle');
     expect(getReading('reading').phase).toBe('reading');
+  });
+});
+
+describe('settling a tap that disagrees with the recording', () => {
+  let pointId: string;
+  const PASS_THEN_GOAL = [
+    heard({ thrower: 'Alex', receiver: 'Blair' }),
+    heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey' }),
+  ];
+
+  beforeEach(() => {
+    resetAllStores();
+    pointId = arrangeAdvancedPickupGame({ startedAt: Date.now() }).points[0].id;
+  });
+
+  async function readAfterTap(tapped: TappedEndingKind, events: NarratedEvent[]) {
+    mockHeardEvents(events);
+    const { id } = addNarration(pointId);
+    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
+    endPossession(id, tapped);
+    await readPendingNarration(id);
+    return id;
+  }
+  const getResults = () =>
+    getPossessions().map(({ actions }) =>
+      actions.flatMap((action) => (action.kind === 'throw' ? [action.result] : [])),
+    );
+  const getReadNarration = () => usePendingNarrationsStore.getState().readNarrations[0];
+
+  it('puts in the goal that was heard instead of the turnover', async () => {
+    const id = await readAfterTap('turnover', PASS_THEN_GOAL);
+    expect(getResults()).toEqual([['complete', 'throwaway']]);
+
+    await usePendingNarrationsStore.getState().settleDisagreement(id, true);
+
+    expect(getResults()).toEqual([['complete', 'goal']]);
+    const { steps, disagreement } = getReadNarration();
+    expect(steps.map(({ label, note }) => [label, note])).toEqual([
+      ['Alex → Blair', null],
+      ['Goal: Blair → Casey', null],
+    ]);
+    expect(disagreement).toBeNull();
+  });
+
+  it('keeps the turnover and forgets the goal that was heard', async () => {
+    const id = await readAfterTap('turnover', PASS_THEN_GOAL);
+
+    await usePendingNarrationsStore.getState().settleDisagreement(id, false);
+
+    expect(getResults()).toEqual([['complete', 'throwaway']]);
+    const { steps, disagreement } = getReadNarration();
+    expect(steps.map(({ label }) => label)).toEqual(['Alex → Blair', 'Blair throwaway']);
+    expect(disagreement).toBeNull();
+  });
+
+  it('puts in the turnover and the opponent goal that were heard instead of our goal', async () => {
+    const id = await readAfterTap('goal', [
+      ...PASS_THEN_THROWAWAY,
+      heard({ side: 'opponent', result: 'goal' }),
+    ]);
+    expect(getResults()).toEqual([['complete', 'throwaway'], ['throwaway'], ['goal']]);
+
+    await usePendingNarrationsStore.getState().settleDisagreement(id, false);
+
+    expect(getResults()).toEqual([['complete', 'throwaway'], ['goal']]);
+    expect(getReadNarration().steps.at(-1)).toMatchObject({ label: 'Opponent goal', note: null });
   });
 });

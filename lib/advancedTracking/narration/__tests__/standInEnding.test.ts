@@ -10,7 +10,7 @@ import {
   UNTRACKED_PLAYER,
 } from '@/test/fixtures/advancedGameBuilder';
 
-import type { NarratedEvent, NarrationStep } from '../narratedEvents';
+import type { NarratedEvent, NarrationStep, TapDisagreement } from '../narratedEvents';
 import { replaceStandIn, type StandInEnding } from '../standInEnding';
 
 const RECORDING_STARTED_AT = 1_800_000_000_000;
@@ -59,8 +59,9 @@ function arrangeNextPoint() {
 function read(game: AdvancedTrackedGame, events: NarratedEvent[]) {
   let nextId = 0;
   let steps: NarrationStep[] = [];
+  let disagreement: TapDisagreement | null = null;
   const gameWithPlays = produce(game, (draft) => {
-    ({ steps } = replaceStandIn(
+    ({ steps, disagreement } = replaceStandIn(
       draft,
       STAND_IN,
       {
@@ -76,7 +77,7 @@ function read(game: AdvancedTrackedGame, events: NarratedEvent[]) {
   });
   const [{ possessions }] = gameWithPlays.points;
   const actions = possessions.flatMap((possession) => possession.actions);
-  return { gameWithPlays, steps, possessions, goal: actions.at(-1), actions };
+  return { gameWithPlays, steps, disagreement, possessions, goal: actions.at(-1), actions };
 }
 
 describe('a goal the user tapped', () => {
@@ -103,7 +104,7 @@ describe('a goal the user tapped', () => {
   });
 
   it('takes the last catch for the goal when nobody said it scored', () => {
-    const { goal, steps } = read(arrangeNextPoint(), [ALEX_TO_BLAIR]);
+    const { goal, steps, disagreement } = read(arrangeNextPoint(), [ALEX_TO_BLAIR]);
 
     expect(goal).toMatchObject({
       result: 'goal',
@@ -112,22 +113,24 @@ describe('a goal the user tapped', () => {
       recordedAt: TAPPED_AT,
     });
     expect(steps.at(-1)).toMatchObject({ note: 'You tapped that we scored', saidAtSeconds: 4 });
+    expect(disagreement).toBeNull();
   });
 
   it('still scores for us when the recording ends without the disc', () => {
-    const { gameWithPlays, possessions, goal, steps } = read(arrangeNextPoint(), [
+    const { gameWithPlays, possessions, goal, steps, disagreement } = read(arrangeNextPoint(), [
       ALEX_TO_BLAIR,
       BLAIR_THROWAWAY,
     ]);
 
     expect(possessions).toHaveLength(3);
     expect(goal).toMatchObject({ result: 'goal', toPlayer: UNKNOWN_PLAYER });
-    expect(steps.slice(-3).map(({ label }) => label)).toEqual([
-      'Opponent turnover',
-      'Unknown picks up',
-      'Goal',
+    expect(steps.slice(-3).map(({ label, note }) => [label, note])).toEqual([
+      ['Opponent turnover', null],
+      ['Unknown picks up', null],
+      ['Goal', 'You said "Blair throwaway", then tapped "We scored". Who scored?'],
     ]);
     expect(getGameScore(gameWithPlays)).toEqual({ focus: 1, opponent: 0 });
+    expect(disagreement).toMatchObject({ tapped: 'goal', heardLabel: 'Blair throwaway' });
   });
 
   it('asks for a check instead of giving the opponent the point', () => {
@@ -160,14 +163,48 @@ describe('a turnover the user tapped', () => {
       actions.flatMap((action) => (action.kind === 'throw' ? [action.result] : [])),
     );
 
-  it('gives way to the recording while nothing else has happened', () => {
-    const { gameWithPlays, possessions } = read(arrangeTurnover().build(), [
+  it('disagrees with a recording that says we scored', () => {
+    const { gameWithPlays, possessions, disagreement } = read(arrangeTurnover().build(), [
       ALEX_TO_BLAIR,
       heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey', atSeconds: 9 }),
     ]);
 
-    expect(getResults(possessions)).toEqual([['complete', 'goal']]);
-    expect(getGameScore(gameWithPlays)).toEqual({ focus: 1, opponent: 0 });
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway']]);
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 0 });
+    expect(disagreement).toMatchObject({
+      tapped: 'turnover',
+      heardLabel: 'Goal: Blair → Casey',
+      addedActionIds: [possessions[0].actions.at(-1)?.id],
+    });
+  });
+
+  it('is put ahead of what the opponent did next when nobody said we lost the disc', () => {
+    const { gameWithPlays, possessions, disagreement } = read(arrangeTurnover().build(), [
+      ALEX_TO_BLAIR,
+      heard({ side: 'opponent', result: 'goal', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway'], ['goal']]);
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 1 });
+    expect(disagreement).toBeNull();
+  });
+
+  it('is not added again once the recording has the disc back with us', () => {
+    const { possessions } = read(arrangeTurnover().build(), [
+      BLAIR_THROWAWAY,
+      heard({ side: 'opponent', result: 'throwaway', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['throwaway'], ['throwaway']]);
+  });
+
+  it('agrees with a Callahan against us', () => {
+    const { gameWithPlays, disagreement } = read(arrangeTurnover().build(), [
+      heard({ result: 'callahan', thrower: 'Alex' }),
+    ]);
+
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 1 });
+    expect(disagreement).toBeNull();
   });
 
   it('puts the plays ahead of what the user tapped since, which counts once', () => {

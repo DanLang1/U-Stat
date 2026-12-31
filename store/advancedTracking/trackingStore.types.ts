@@ -11,8 +11,9 @@ import type {
 } from '@/lib/advancedTracking/injurySubUtils';
 import type { AddMissedPassInput } from '@/lib/advancedTracking/missedPassUtils';
 import type {
-  NarratedPointInput,
+  NarratedPlays,
   NarrationStep,
+  TapDisagreement,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import type { StandInEnding } from '@/lib/advancedTracking/narration/standInEnding';
 import type { AdvancedTrackingUndoEntry } from '@/lib/advancedTracking/persistenceTypes';
@@ -66,6 +67,7 @@ interface ImportAdvancedGameOptions {
 export interface NarratedPointRecord {
   steps: NarrationStep[];
   identifiedActionIds: string[];
+  disagreement: TapDisagreement | null;
   /** Resolves once the game is on disk, so the recording need not be read again. */
   saved: Promise<void>;
 }
@@ -110,11 +112,8 @@ export interface AdvancedTrackingState {
   recordPull: (input: RecordPullInput) => string;
   amendOpeningPullAsDropped: (receiver: PlayerRef) => void;
   recordCaptureIntent: (intent: CaptureIntent) => CaptureIntentResult;
-  recordNarratedPoint: (input: NarratedPointInput) => NarratedPointRecord;
-  replaceStandIn: (
-    standIn: StandInEnding,
-    input: Omit<NarratedPointInput, 'tappedEnding'>,
-  ) => NarratedPointRecord;
+  recordNarratedPoint: (plays: NarratedPlays) => NarratedPointRecord;
+  replaceStandIn: (standIn: StandInEnding, plays: NarratedPlays) => NarratedPointRecord;
   setCurrentPossessionRedZone: (isRedZone: boolean) => void;
   updateThrowType: (input: UpdateThrowTypeInput) => void;
   recordStoppage: (input: RecordStoppageInput) => string;

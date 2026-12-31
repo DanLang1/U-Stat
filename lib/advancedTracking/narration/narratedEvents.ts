@@ -19,7 +19,7 @@ import {
   type ThrowAction,
   type ThrowResult,
 } from '@/lib/advancedTracking/types';
-import { assertNever } from '@/lib/utils';
+import { assertNever, hasItems } from '@/lib/utils';
 
 /** The API keeps its own copy in `play_results.txt`; a test compares the two. */
 export const NARRATED_RESULTS = ['pickup', 'fifty-fifty', ...THROW_RESULTS] as const;
@@ -71,21 +71,39 @@ export interface NarrationStep {
   intendedReceiverId?: string;
 }
 
+export type TappedEndingKind = 'goal' | 'turnover';
+
 /** How the user said our possession ended, before the recording of it was read. */
 interface TappedEnding {
-  kind: 'goal' | 'turnover';
+  kind: TappedEndingKind;
   /** Ms epoch. */
   at: number;
+  /** Whether the user has tapped more since, so a turnover cannot have ended the point. */
+  hasGoneOn: boolean;
 }
 
-export interface NarratedPointInput {
+/** What one recording says. */
+export interface NarratedPlays {
   events: NarratedEvent[];
-  /** Decides how the last possession ended, whatever was heard. */
-  tappedEnding?: TappedEnding;
   /** The players on the field, by the names the server was given. */
   activePlayers: NarrationPlayer[];
   /** When the recording started (ms epoch); event times are offsets from it. */
   recordingStartedAt: number;
+}
+
+interface NarratedPointInput extends NarratedPlays {
+  /** Decides how our last possession ended, whatever was heard. */
+  tappedEnding?: TappedEnding;
+}
+
+/** The recording says our possession ended another way than the user tapped. The game has the tap. */
+export interface TapDisagreement {
+  tapped: TappedEndingKind;
+  heardLabel: string;
+  /** In the game only because of the tap. */
+  addedActionIds: string[];
+  /** Left out of the game because of the tap. */
+  leftOut: NarratedPlays;
 }
 
 export interface NarratedPointWriteContext {
@@ -97,6 +115,7 @@ export interface NarratedPointWriteResult {
   steps: NarrationStep[];
   /** Actions whose unknown player these events named, some of them from an earlier recording. */
   identifiedActionIds: string[];
+  disagreement: TapDisagreement | null;
   undoEntries: ActionUndoEntry[];
   isHalftimeBreakActive: boolean;
 }
@@ -113,15 +132,30 @@ const REJECTION_NOTES: Record<CaptureIntentRejection, string> = {
 const MISSING_PLAYER_NOTE = 'Player not named or not on the field';
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 const MISSING_THROWER_NOTE = 'Not clear who threw it';
-const TAPPED_ENDING_NOTES: Record<TappedEnding['kind'], string> = {
+const TAPPED_ENDING_NOTES: Record<TappedEndingKind, string> = {
   goal: 'You tapped that we scored',
   turnover: 'You tapped that we lost the disc',
 };
 
-function contradictsTap({ side, result }: NarratedEvent, tapped: TappedEnding): boolean {
+export const isLeftOutForTap = (
+  { actionId, note }: NarrationStep,
+  { tapped }: TapDisagreement,
+): boolean => actionId == null && note === TAPPED_ENDING_NOTES[tapped];
+
+function contradictsTap(
+  { side, result }: NarratedEvent,
+  { kind, hasGoneOn }: TappedEnding,
+): boolean {
   if (result !== 'goal' && result !== 'callahan') return false;
   const isOurPoint = (side === 'us') === (result === 'goal');
-  return tapped.kind === 'turnover' || !isOurPoint;
+  if (kind === 'goal') return !isOurPoint;
+  // A Callahan against us loses the disc too.
+  return isOurPoint || hasGoneOn;
+}
+
+export function splitAfterOurLastPlay(events: NarratedEvent[]) {
+  const lastIndex = events.findLastIndex(({ side }) => side === 'us');
+  return { ourEvents: events.slice(0, lastIndex + 1), opponentEvents: events.slice(lastIndex + 1) };
 }
 
 function getThrowResult(result: NarratedResult): ThrowResult | null {
@@ -256,10 +290,12 @@ export function applyNarratedPoint(
   input: NarratedPointInput,
   ctx: NarratedPointWriteContext,
 ): NarratedPointWriteResult {
-  const { tappedEnding } = input;
+  const { tappedEnding, ...plays } = input;
   const steps: NarrationStep[] = [];
   const undoEntries: ActionUndoEntry[] = [];
   const identifiedActionIds: string[] = [];
+  const leftOutEvents: NarratedEvent[] = [];
+  let disagreement: TapDisagreement | null = null;
   let isHalftimeBreakActive = false;
   let saidAt = input.recordingStartedAt;
 
@@ -302,7 +338,7 @@ export function applyNarratedPoint(
   const ourTeamHasDisc = () => getLivePlayState(game).activeSideId === game.focusSideId;
   const getHolder = () => getLivePlayState(game).holderFor(game.focusSideId);
 
-  input.events.forEach((event) => {
+  const replay = (event: NarratedEvent, tapped?: TappedEnding) => {
     saidAt = Math.max(saidAt, input.recordingStartedAt + Math.round(event.atSeconds * 1000));
 
     const addStep = (step: Omit<NarrationStep, 'saidAtSeconds'>) => {
@@ -312,8 +348,9 @@ export function applyNarratedPoint(
       addStep({ kind: 'rejected', label, note, actionId: null });
     };
     const recordPlay = (label: string, intent: CaptureIntent) => {
-      if (tappedEnding != null && contradictsTap(event, tappedEnding)) {
-        return rejectPlay(label, TAPPED_ENDING_NOTES[tappedEnding.kind]);
+      if (tapped != null && contradictsTap(event, tapped)) {
+        leftOutEvents.push(event);
+        return rejectPlay(label, TAPPED_ENDING_NOTES[tapped.kind]);
       }
       const outcome = capture(intent);
       if (!outcome.ok) return rejectPlay(label, REJECTION_NOTES[outcome.reason]);
@@ -433,29 +470,24 @@ export function applyNarratedPoint(
 
     if (event.side === 'us') replayOurPlay();
     else replayOpponentPlay();
-  });
+  };
 
-  const addTappedEnding = ({ kind }: TappedEnding) => {
-    const addPlay = (label: string, intent: CaptureIntent) => {
+  const addTappedEnding = ({ kind, at }: TappedEnding, endingNote: string) => {
+    saidAt = Math.max(saidAt, at);
+    const addPlay = (label: string, intent: CaptureIntent, note: string | null = null) => {
       const outcome = capture(intent);
       if (!outcome.ok) throw new Error(`Cannot add "${label}": ${outcome.reason}.`);
       const { actionId } = outcome;
       const saidAtSeconds =
         steps.findLast((step) => step.actionId === actionId)?.saidAtSeconds ?? null;
-      steps.push({
-        kind: 'added',
-        label,
-        note: TAPPED_ENDING_NOTES[kind],
-        saidAtSeconds,
-        actionId,
-      });
+      steps.push({ kind: 'added', label, note, saidAtSeconds, actionId });
     };
 
     if (!ourTeamHasDisc()) addPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
     const holder = getHolder();
     if (holder == null) addPlay('Unknown picks up', { kind: 'pickup', player: UNKNOWN_PLAYER });
     if (kind === 'turnover') {
-      addPlay(`${nameOf(holder)} throwaway`, { kind: 'throwaway' });
+      addPlay(`${nameOf(holder)} throwaway`, { kind: 'throwaway' }, endingNote);
       return;
     }
     // The last catch heard was most likely the goal.
@@ -465,15 +497,41 @@ export function applyNarratedPoint(
       isCaughtForGoal
         ? { kind: 'goal', scorer: holder, onCaughtPass: true }
         : { kind: 'goal', scorer: UNKNOWN_PLAYER },
+      endingNote,
     );
   };
 
-  const { pointIsOver } = getLivePlayState(game);
-  const isTappedEndingHeard = tappedEnding?.kind === 'goal' ? pointIsOver : !ourTeamHasDisc();
-  if (tappedEnding != null && !isTappedEndingHeard) {
-    saidAt = Math.max(saidAt, tappedEnding.at);
-    addTappedEnding(tappedEnding);
+  const settleTappedEnding = (tapped: TappedEnding) => {
+    const { pointIsOver } = getLivePlayState(game);
+    const isHeard = pointIsOver || (tapped.kind === 'turnover' && !ourTeamHasDisc());
+    if (isHeard) return;
+
+    const isContradicted = hasItems(leftOutEvents) || !ourTeamHasDisc();
+    const isGoalContradicted = isContradicted && tapped.kind === 'goal';
+    const heardStep = steps[steps.length - 1];
+    const note = isGoalContradicted
+      ? `You said "${heardStep.label}", then tapped "We scored". Who scored?`
+      : TAPPED_ENDING_NOTES[tapped.kind];
+    const heardEntryCount = undoEntries.length;
+    addTappedEnding(tapped, note);
+    if (!isContradicted) return;
+    disagreement = {
+      tapped: tapped.kind,
+      heardLabel: heardStep.label,
+      addedActionIds: undoEntries.slice(heardEntryCount).map(({ actionId }) => actionId),
+      leftOut: { ...plays, events: leftOutEvents },
+    };
+  };
+
+  if (tappedEnding?.kind === 'turnover') {
+    const { ourEvents, opponentEvents } = splitAfterOurLastPlay(input.events);
+    ourEvents.forEach((event) => replay(event, tappedEnding));
+    settleTappedEnding(tappedEnding);
+    opponentEvents.forEach((event) => replay(event));
+  } else {
+    input.events.forEach((event) => replay(event, tappedEnding));
+    if (tappedEnding != null) settleTappedEnding(tappedEnding);
   }
 
-  return { steps, identifiedActionIds, undoEntries, isHalftimeBreakActive };
+  return { steps, identifiedActionIds, disagreement, undoEntries, isHalftimeBreakActive };
 }

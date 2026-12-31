@@ -120,16 +120,17 @@ function describePossession(
     };
   };
 
+  const ending = describeEnding();
   return {
     kind: 'possession',
     possessionId: id,
-    ending: describeEnding(),
+    ending,
     players: isOurs ? describePlayers() : [],
     // The game does not keep who a throwaway was meant for, so notes quote the recording.
     notes: saidActions
       .flatMap(getSteps)
       .filter(isUnclear)
-      .map(({ label, note }) => `${label}: ${note}`),
+      .map(({ label, note }) => (label === ending?.text ? note : `${label}: ${note}`)),
   };
 }
 
@@ -141,7 +142,8 @@ function getNextHolder(action: PossessionAction): PlayerRef | undefined {
 const isHuckPass = (action: PossessionAction) =>
   action.kind === 'throw' && action.result === 'complete' && action.details?.type === 'huck';
 
-const isUnclear = ({ note }: NarrationStep) => note != null;
+const isUnclear = (step: NarrationStep): step is NarrationStep & { note: string } =>
+  step.note != null;
 
 function getTone(isOurs: boolean, isGoal: boolean): HeardEnding['tone'] {
   if (!isOurs) return 'muted';

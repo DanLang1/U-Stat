@@ -494,6 +494,52 @@ describe('narrating a game', () => {
     expect(getRecordedActions().at(-1)).toMatchObject({ toPlayer: participantRef('blair') });
   });
 
+  it('asks whether we scored when the recording says something else than the tap', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await openDefense();
+    await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
+
+    await user.press(await screen.findByRole('button', { name: 'Did we score?' }));
+    expect(
+      screen.getByText('You tapped "Defense", but the recording says "Goal: Alex → Blair".'),
+    ).toBeVisible();
+    await user.press(screen.getByText('We scored'));
+
+    expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
+    expect(screen.getByText('Plays saved')).toBeVisible();
+    expect(getRecordedActions().at(-1)).toMatchObject({ toPlayer: participantRef('blair') });
+  });
+
+  it('has one thing to check when we scored after a turnover that was heard', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: 'We scored' }));
+    await answerRecording([heardEvent({ result: 'drop', thrower: 'Alex', receiver: 'Blair' })]);
+
+    await user.press(await screen.findByRole('button', { name: 'Did we score?' }));
+    await user.press(screen.getByText('We scored'));
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+
+    expect(screen.getByText('Opponent turnover')).toBeVisible();
+    expect(
+      screen.getByText('You said "Blair drops it", then tapped "We scored". Who scored?'),
+    ).toBeVisible();
+  });
+
+  it('stops asking whether we scored once the user goes on', async () => {
+    const answerRecording = holdServerAnswer();
+    await recordPossession();
+    await openDefense();
+    await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
+    expect(await screen.findByRole('button', { name: 'Did we score?' })).toBeVisible();
+
+    await user.press(screen.getByTestId('defense-opp-goal'));
+
+    expect(screen.getByTestId('between-point-start-next')).toBeVisible();
+    expect(screen.getByRole('button', { name: '2 to check' })).toBeVisible();
+  });
+
   it('can read a finished point again after the upload fails', async () => {
     const failed = holdServerFailure();
     await recordPossession();

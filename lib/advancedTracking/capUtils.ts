@@ -35,6 +35,12 @@ export interface CapTimingSettings {
   hardCapAtMinutes: number;
 }
 
+/** For writes to a copy of the game whose caps are not kept. */
+export const NO_CAPS: CapTimingSettings = {
+  softCapAtMinutes: Infinity,
+  hardCapAtMinutes: Infinity,
+};
+
 export function getCapThresholdMinutes(
   game: AdvancedTrackedGame,
   settings: CapTimingSettings,

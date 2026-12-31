@@ -9,6 +9,7 @@ import type { HeardWord } from '@/lib/advancedTracking/narration/liveWords';
 import {
   isLeftOutForTap,
   type NarratedEvent,
+  type NarratedPlays,
   type NarrationPlayer,
   type NarrationStep,
   type TapDisagreement,
@@ -32,6 +33,7 @@ import { getCurrentPoint } from '@/lib/advancedTracking/trackingUtils';
 import type { PlayerRef } from '@/lib/advancedTracking/types';
 import { reportError, reportHydrationError } from '@/lib/sentry';
 import { generateId } from '@/lib/utils';
+import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import type { NarratedPointRecord } from '@/store/advancedTracking/trackingStore.types';
 import { createTrackedStoreHook } from '@/store/createTrackedStoreHook';
@@ -39,6 +41,7 @@ import { createTrackedStoreHook } from '@/store/createTrackedStoreHook';
 /** A recording whose plays are not in the game yet. */
 export interface PendingNarration {
   id: string;
+  gameId: string;
   pointId: string;
   /** Its folder can move when the app updates, so no path is kept. */
   audioFileName: string;
@@ -121,6 +124,33 @@ function recordStandIn(ending: TappedEndingKind): StandInEnding {
       ending === 'goal' ? { kind: 'goal', scorer: UNKNOWN_PLAYER } : { kind: 'throwaway' },
     ),
   };
+}
+
+/** Null when the user has undone the point. */
+function recordInLiveGame(
+  { pointId, standIn }: PendingNarration,
+  plays: NarratedPlays,
+): NarratedPointRecord | null {
+  const { currentGame, recordNarratedPoint, replaceStandIn } = useAdvancedTrackingStore.getState();
+  if (currentGame != null && standIn != null && isStandInInGame(currentGame, standIn)) {
+    return replaceStandIn(standIn, plays);
+  }
+  return getCurrentPoint(currentGame)?.id === pointId ? recordNarratedPoint(plays) : null;
+}
+
+/**
+ * Null when the user has deleted the game or undone the stand-in, which every recording has by the
+ * time its game can be finished.
+ */
+async function recordInSavedGame(
+  { gameId, standIn }: PendingNarration,
+  plays: NarratedPlays,
+): Promise<NarratedPointRecord | null> {
+  const { loadGame, replaceStandIn } = useSavedAdvancedGamesStore.getState();
+  const game = await loadGame(gameId);
+  if (game == null || standIn == null || !isStandInInGame(game, standIn)) return null;
+  const { steps, identifiedActionIds, disagreement } = await replaceStandIn(gameId, standIn, plays);
+  return { steps, identifiedActionIds, disagreement, saved: Promise.resolve() };
 }
 
 export const countPlaysToCheck = ({ steps }: ReadNarration) =>
@@ -217,28 +247,27 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               return;
             }
 
-            const { currentGameId, currentGame, recordNarratedPoint, replaceStandIn } =
-              useAdvancedTrackingStore.getState();
-            const { standIn } = getPendingNarration(id);
-            const hasStandIn =
-              currentGame != null && standIn != null && isStandInInGame(currentGame, standIn);
-            const isPointLive = hasStandIn || getCurrentPoint(currentGame)?.id === pointId;
-            // The user can leave for another game while the recording is being read.
-            if (currentGameId == null || !isPointLive) {
-              setReading(id, IDLE);
-              return;
-            }
-
-            let record: NarratedPointRecord;
+            // The user can finish the game while the recording is being read.
+            const pendingNarration = getPendingNarration(id);
+            const { currentGameId } = useAdvancedTrackingStore.getState();
+            const isLive = currentGameId === pendingNarration.gameId;
+            const plays = { events, activePlayers, recordingStartedAt };
+            let record: NarratedPointRecord | null;
             try {
-              const plays = { events, activePlayers, recordingStartedAt };
-              record = hasStandIn ? replaceStandIn(standIn, plays) : recordNarratedPoint(plays);
+              record = isLive
+                ? recordInLiveGame(pendingNarration, plays)
+                : await recordInSavedGame(pendingNarration, plays);
             } catch (error) {
               reportError('narration-save', error);
               setReading(id, {
                 phase: 'idle',
                 errorMessage: "Couldn't save the plays. Your recording is saved.",
               });
+              return;
+            }
+
+            if (record == null) {
+              setReading(id, IDLE);
               return;
             }
 

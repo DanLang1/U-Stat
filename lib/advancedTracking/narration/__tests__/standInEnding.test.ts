@@ -263,6 +263,24 @@ describe('a turnover the user tapped', () => {
     });
   });
 
+  it('keeps the score of a game that was ended before the recording was read', () => {
+    const game: AdvancedTrackedGame = { ...arrangeTurnover().build(), status: 'terminated' };
+
+    const { gameWithPlays, possessions, steps } = read(game, [
+      ALEX_TO_BLAIR,
+      BLAIR_THROWAWAY,
+      heard({ side: 'opponent', result: 'goal', atSeconds: 12 }),
+    ]);
+
+    expect(getResults(possessions)).toEqual([['complete', 'throwaway']]);
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 0 });
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'rejected',
+      label: 'Opponent goal',
+      note: 'Not added, since the game had moved on',
+    });
+  });
+
   it('leaves a timeout called since then after the plays', () => {
     const game = arrangeTurnover().stoppage('timeout', { sideId: 'opponent' }).build();
 

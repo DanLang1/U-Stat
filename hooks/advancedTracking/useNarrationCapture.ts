@@ -74,6 +74,7 @@ export function useNarrationCapture({
     const id = generateId();
     return {
       id,
+      gameId: game.id,
       pointId,
       audioFileName: `narration-${id}.wav`,
       activePlayers: activePlayers.map((player) => ({ id: player.id, name: player.name })),

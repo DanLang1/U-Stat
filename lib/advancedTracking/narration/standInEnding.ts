@@ -59,7 +59,8 @@ export function replaceStandIn(
   const { ending, before, stoppagesAfter, after } = splitAtStandIn(point, standIn);
 
   const isGoal = ending.result === 'goal';
-  const hasGoneOn = isGoal || hasItems(stoppagesAfter) || hasItems(after);
+  const isFinished = game.status !== 'in_progress';
+  const hasGoneOn = isGoal || isFinished || hasItems(stoppagesAfter) || hasItems(after);
   const tappedEnding = {
     kind: isGoal ? 'goal' : 'turnover',
     at: ending.recordedAt,

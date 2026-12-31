@@ -381,7 +381,6 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
         },
 
         finalizeGame: async () => {
-          const now = Date.now();
           const game = getCurrentGame(get());
           if (!isAdvancedGameOver(game)) {
             const score = getGameScore(game);
@@ -390,11 +389,11 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
               `Cannot finalize game before it is over. Score is ${score[game.sides[0].id]}-${score[game.sides[1].id]} with target ${effectiveGameTo}. Use finishTerminatedGame(...) to end early.`,
             );
           }
-          const gameToPersist: AdvancedTrackedGame = { ...game, status: 'final', updatedAt: now };
-          await useSavedAdvancedGamesStore.getState().saveGame(gameToPersist);
-          set((state) => {
-            setActiveGame(state, gameToPersist, null);
-          });
+          await saveAndCloseGame((liveGame) => ({
+            ...liveGame,
+            status: 'final',
+            updatedAt: Date.now(),
+          }));
         },
 
         finishTerminatedGame: async (endReason) => {
@@ -402,14 +401,11 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
           if (game.status !== 'terminated' && endReason == null) {
             throw new Error('Cannot finish a game that has not been terminated.');
           }
-          const gameToPersist: AdvancedTrackedGame =
+          await saveAndCloseGame((liveGame) =>
             endReason == null
-              ? game
-              : { ...game, status: 'terminated', endReason, updatedAt: Date.now() };
-          await useSavedAdvancedGamesStore.getState().saveGame(gameToPersist);
-          set((state) => {
-            setActiveGame(state, gameToPersist, null);
-          });
+              ? liveGame
+              : { ...liveGame, status: 'terminated', endReason, updatedAt: Date.now() },
+          );
         },
 
         updateGameMetadata: async (metadata) => {
@@ -924,6 +920,22 @@ export function persistCurrentLiveGame(): Promise<void> {
     return Promise.resolve();
   }
   return persistLiveSnapshot({ game, undoStack });
+}
+
+async function saveAndCloseGame(
+  finish: (liveGame: AdvancedTrackedGame) => AdvancedTrackedGame,
+): Promise<void> {
+  const liveGame = getCurrentGame(useAdvancedTrackingStore.getState());
+  const finishedGame = finish(liveGame);
+  await useSavedAdvancedGamesStore.getState().saveGame(finishedGame);
+
+  // The plays of a recording can arrive during the save, and are then saved over the finished game.
+  const hasChanged = getCurrentGame(useAdvancedTrackingStore.getState()) !== liveGame;
+  if (hasChanged) return saveAndCloseGame(finish);
+
+  useAdvancedTrackingStore.setState((state) => {
+    setActiveGame(state, finishedGame, null);
+  });
 }
 
 useAdvancedTrackingStore.subscribe((state) => {

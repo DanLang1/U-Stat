@@ -3,6 +3,7 @@ import type {
   TappedEndingKind,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import { deriveAdvancedGameSummary } from '@/lib/advancedTracking/summary';
+import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { NARRATION_READ_TIMEOUT_MS } from '@/lib/constants';
 import { reportError } from '@/lib/sentry';
 import {
@@ -47,8 +48,11 @@ const PASS_THEN_THROWAWAY = [
 
 function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
   const audioFileName = `${id}.wav`;
+  const { currentGameId } = useAdvancedTrackingStore.getState();
+  if (currentGameId == null) throw new Error('No game to narrate.');
   const narration: PendingNarration = {
     id,
+    gameId: currentGameId,
     pointId,
     audioFileName,
     waveform: [1],
@@ -75,6 +79,12 @@ const getReading = (id: string) =>
 
 const getPossessions = () =>
   useAdvancedTrackingStore.getState().currentGame?.points[0].possessions ?? [];
+
+function startAnotherGame(game: AdvancedTrackedGame): AdvancedTrackedGame {
+  const anotherGame = { ...game, id: 'another-game' };
+  useAdvancedTrackingStore.setState({ currentGame: anotherGame, currentGameId: anotherGame.id });
+  return anotherGame;
+}
 
 describe('reading a pending narration', () => {
   let pointId: string;
@@ -198,15 +208,17 @@ describe('reading a pending narration', () => {
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
   });
 
-  it('writes nothing when another game was started while it was being read', async () => {
+  it('writes nothing when its game was thrown away for another one', async () => {
     mockHeardEvents(PASS_THEN_THROWAWAY);
-    const { id } = addNarration('point-of-another-game');
-    const gameBefore = useAdvancedTrackingStore.getState().currentGame;
+    const { id } = addNarration(pointId);
+    const { currentGame, resetCurrentGame } = useAdvancedTrackingStore.getState();
+    resetCurrentGame();
+    const anotherGame = startAnotherGame(currentGame!);
 
     await usePendingNarrationsStore.getState().readPendingNarration(id);
 
-    expect(useAdvancedTrackingStore.getState().currentGame).toBe(gameBefore);
-    expect(usePendingNarrationsStore.getState().pendingNarrations).toHaveLength(1);
+    expect(useAdvancedTrackingStore.getState().currentGame).toEqual(anotherGame);
+    expect(reportError).not.toHaveBeenCalled();
   });
 
   it('has nothing left to check once a later recording names the unknown player', async () => {
@@ -315,6 +327,71 @@ describe('reading a pending narration', () => {
 
     expect(getReading('offline').phase).toBe('idle');
     expect(getReading('reading').phase).toBe('reading');
+  });
+});
+
+describe('reading a recording after its game is finished', () => {
+  const PASS_THEN_GOAL = [
+    heard({ thrower: 'Alex', receiver: 'Blair' }),
+    heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey' }),
+  ];
+  let game: AdvancedTrackedGame;
+
+  beforeEach(async () => {
+    resetAllStores();
+    game = arrangeAdvancedPickupGame({ startedAt: Date.now() });
+    useAdvancedTrackingStore.setState((state) => {
+      state.currentGame!.settings.format!.gameTo = 1;
+    });
+    addNarration(game.points[0].id, 'winning-point');
+    usePendingNarrationsStore.getState().endPossession('winning-point', 'goal');
+    await useAdvancedTrackingStore.getState().finalizeGame();
+  });
+
+  const readWinningPoint = () =>
+    usePendingNarrationsStore.getState().readPendingNarration('winning-point');
+  const loadSavedGame = () => useSavedAdvancedGamesStore.getState().loadGame(game.id);
+  const getThrows = (savedGame: AdvancedTrackedGame | null) =>
+    savedGame?.points[0].possessions
+      .flatMap(({ actions }) => actions)
+      .filter((action) => action.kind === 'throw');
+
+  it('fills in the saved game and leaves the one started since alone', async () => {
+    mockHeardEvents(PASS_THEN_GOAL);
+    const anotherGame = startAnotherGame(game);
+
+    await readWinningPoint();
+
+    const savedGame = await loadSavedGame();
+    expect(savedGame?.status).toBe('final');
+    expect(getThrows(savedGame)).toMatchObject([
+      { result: 'complete', toPlayer: participantRef('blair') },
+      { result: 'goal', thrower: participantRef('blair'), toPlayer: participantRef('casey') },
+    ]);
+    expect(useAdvancedTrackingStore.getState().currentGame).toEqual(anotherGame);
+    expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
+  });
+
+  it('keeps the recording when the game cannot be saved, and can read it again', async () => {
+    mockHeardEvents(PASS_THEN_GOAL);
+    const { saveGame } = useSavedAdvancedGamesStore.getState();
+    useSavedAdvancedGamesStore.setState({
+      saveGame: async () => {
+        throw new Error('The disk is full');
+      },
+    });
+
+    await readWinningPoint();
+    expect(getReading('winning-point')).toEqual({
+      phase: 'idle',
+      errorMessage: "Couldn't save the plays. Your recording is saved.",
+    });
+    expect(getThrows(await loadSavedGame())).toHaveLength(1);
+
+    useSavedAdvancedGamesStore.setState({ saveGame });
+    mockHeardEvents(PASS_THEN_GOAL);
+    await readWinningPoint();
+    expect(getThrows(await loadSavedGame())).toHaveLength(2);
   });
 });
 

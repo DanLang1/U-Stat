@@ -1788,6 +1788,44 @@ describe('advancedTrackingStore', () => {
       expect(useAdvancedTrackingStore.getState().undoStack).toEqual([]);
     });
 
+    it('saves the finished game again with plays that arrive during the save', async () => {
+      const finish = arrangeFinish();
+      const { id: gameId, points } = getCurrentGame()!;
+      const tappedGoal = points[0].possessions[0].actions.at(-1)!;
+      const heard = {
+        side: 'us',
+        defender: null,
+        huck: false,
+        confidence: 'high',
+        note: null,
+      } as const;
+
+      const finishing = finish();
+      useAdvancedTrackingStore.getState().replaceStandIn(
+        { pointId: points[0].id, throwId: tappedGoal.id, pickupId: null },
+        {
+          events: [
+            { ...heard, result: 'complete', thrower: 'August', receiver: 'Meves', atSeconds: 1 },
+            { ...heard, result: 'goal', thrower: 'Meves', receiver: 'August', atSeconds: 2 },
+          ],
+          activePlayers: [
+            { id: august.participantId, name: 'August' },
+            { id: meves.participantId, name: 'Meves' },
+          ],
+          recordingStartedAt: Date.now(),
+        },
+      );
+      await finishing;
+
+      const savedGame = useSavedAdvancedGamesStore.getState().gamesById[gameId];
+      expect(savedGame.status).toBe(mode === 'final' ? 'final' : 'terminated');
+      expect(savedGame.points[0].possessions[0].actions.slice(-2)).toMatchObject([
+        { result: 'complete', toPlayer: meves },
+        { result: 'goal', toPlayer: august },
+      ]);
+      expect(useAdvancedTrackingStore.getState().currentGameId).toBeNull();
+    });
+
     it('can still undo the last goal after a failed save', async () => {
       const finish = arrangeFinish();
       jest.mocked(upsertAdvancedGame).mockRejectedValueOnce(new Error('save failed'));

@@ -1,3 +1,4 @@
+import { produce } from 'immer';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
@@ -14,10 +15,16 @@ import {
   correctAdvancedTurnover,
   type CorrectAdvancedTurnoverInput,
 } from '@/lib/advancedTracking/advancedTurnoverCorrectionUtils';
+import { NO_CAPS } from '@/lib/advancedTracking/capUtils';
 import { removeCatch, type RemoveCatchInput } from '@/lib/advancedTracking/catchRemovalUtils';
 import { withAdvancedPointNote } from '@/lib/advancedTracking/gameNoteUtils';
 import { migrateAdvancedTrackedGame } from '@/lib/advancedTracking/migrations';
 import { addMissedPass, type AddMissedPassInput } from '@/lib/advancedTracking/missedPassUtils';
+import type {
+  NarratedPlays,
+  NarratedPointWriteResult,
+} from '@/lib/advancedTracking/narration/narratedEvents';
+import { replaceStandIn, type StandInEnding } from '@/lib/advancedTracking/narration/standInEnding';
 import type { AdvancedGameHistorySnapshot } from '@/lib/advancedTracking/persistenceTypes';
 import {
   deleteAdvancedGameRecord,
@@ -58,6 +65,12 @@ type SavedAdvancedGamesState = {
     input: CorrectAdvancedPointActiveLinesInput,
   ) => Promise<AdvancedTrackedGame>;
   updatePointNote: (gameId: string, pointId: string, note: string) => Promise<AdvancedTrackedGame>;
+  /** For a recording that is read after its game was finished. */
+  replaceStandIn: (
+    gameId: string,
+    standIn: StandInEnding,
+    plays: NarratedPlays,
+  ) => Promise<NarratedPointWriteResult>;
   deleteGame: (gameId: string) => Promise<void>;
 };
 
@@ -258,6 +271,19 @@ export const useSavedAdvancedGamesStore = create<SavedAdvancedGamesState>()(
       };
       await get().saveGame(updatedGame);
       return updatedGame;
+    },
+
+    replaceStandIn: async (gameId, standIn, plays) => {
+      const game = await get().loadGame(gameId);
+      if (game == null) throw new Error(`Advanced game "${gameId}" was not found.`);
+
+      let result!: NarratedPointWriteResult;
+      const gameWithPlays = produce(game, (draft) => {
+        result = replaceStandIn(draft, standIn, plays, { newId: generateId, capTiming: NO_CAPS });
+        draft.updatedAt = Date.now();
+      });
+      await get().saveGame(gameWithPlays);
+      return result;
     },
 
     deleteGame: async (gameId) => {

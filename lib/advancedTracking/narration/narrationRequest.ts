@@ -87,22 +87,26 @@ export async function requestNarrationWords(
 }
 
 export interface NarrationFailure {
+  /** Only `unexpected` can be a bug. */
+  reason: 'no-connection' | 'limit-reached' | 'unexpected';
   message: string;
-  /** False for failures that are nobody's bug, such as being offline. */
-  shouldReport: boolean;
 }
 
-export const isConnectionFailure = (error: unknown) =>
-  error instanceof UstatApiError && error.status === NETWORK_FAILURE_STATUS;
-
 export function getNarrationFailure(error: unknown): NarrationFailure {
-  if (isConnectionFailure(error)) {
-    return { message: 'No connection. Your recording is saved.', shouldReport: false };
+  const status = error instanceof UstatApiError ? error.status : null;
+  if (status === NETWORK_FAILURE_STATUS) {
+    return { reason: 'no-connection', message: 'No connection. Your recording is saved.' };
   }
-  if (error instanceof UstatApiError && error.status === RATE_LIMITED_STATUS) {
-    return { message: 'Narration limit reached. Your recording is saved.', shouldReport: false };
+  if (status === RATE_LIMITED_STATUS) {
+    return {
+      reason: 'limit-reached',
+      message: 'Narration limit reached. Your recording is saved.',
+    };
   }
-  return { message: "Couldn't read the narration. Your recording is saved.", shouldReport: true };
+  return {
+    reason: 'unexpected',
+    message: "Couldn't read the narration. Your recording is saved.",
+  };
 }
 
 const buildDeviceHeaders = (deviceId: string) => ({ 'X-Device-Id': deviceId });

@@ -72,7 +72,7 @@ function addNarration(pointId: string, id = 'narration-1'): PendingNarration {
 }
 
 const mockHeardEvents = (events: NarratedEvent[]) =>
-  jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events }));
+  jest.spyOn(global, 'fetch').mockImplementation(async () => jsonResponse({ events }));
 
 const getReading = (id: string) =>
   getNarrationReading(usePendingNarrationsStore.getState().readings, id);
@@ -131,9 +131,9 @@ describe('reading a pending narration', () => {
     const { readPendingNarration } = usePendingNarrationsStore.getState();
 
     await readPendingNarration(id);
-    expect(getReading(id)).toEqual({
+    expect(getReading(id)).toMatchObject({
       phase: 'idle',
-      errorMessage: 'No connection. Your recording is saved.',
+      failure: { message: 'No connection. Your recording is saved.' },
     });
     expect(mockAudioFiles.size).toBe(1);
 
@@ -208,7 +208,7 @@ describe('reading a pending narration', () => {
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
   });
 
-  it('writes nothing when its game was thrown away for another one', async () => {
+  it('is deleted, with nothing written, when its game was thrown away for another one', async () => {
     mockHeardEvents(PASS_THEN_THROWAWAY);
     const { id } = addNarration(pointId);
     const { currentGame, resetCurrentGame } = useAdvancedTrackingStore.getState();
@@ -218,7 +218,33 @@ describe('reading a pending narration', () => {
     await usePendingNarrationsStore.getState().readPendingNarration(id);
 
     expect(useAdvancedTrackingStore.getState().currentGame).toEqual(anotherGame);
-    expect(reportError).not.toHaveBeenCalled();
+    expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
+    expect(mockAudioFiles.size).toBe(0);
+  });
+
+  it('puts its plays in once when it is asked for twice', async () => {
+    mockHeardEvents([heard({ thrower: 'Alex', receiver: 'Blair' })]);
+    const { id } = addNarration(pointId);
+    const { readPendingNarration } = usePendingNarrationsStore.getState();
+
+    await Promise.all([readPendingNarration(id), readPendingNarration(id)]);
+
+    const [{ actions }] = getPossessions();
+    expect(actions.map(({ kind }) => kind)).toEqual(['pull', 'disc_pickup', 'throw']);
+  });
+
+  it('writes nothing when the user deletes it while it is being read', async () => {
+    mockHeardEvents(PASS_THEN_THROWAWAY);
+    const { id } = addNarration(pointId);
+    const possessionsBefore = getPossessions();
+    const { readPendingNarration, deletePendingNarration } = usePendingNarrationsStore.getState();
+
+    const read = readPendingNarration(id);
+    deletePendingNarration(id);
+    await read;
+
+    expect(getPossessions()).toEqual(possessionsBefore);
+    expect(usePendingNarrationsStore.getState().readNarrations).toEqual([]);
   });
 
   it('has nothing left to check once a later recording names the unknown player', async () => {
@@ -382,9 +408,9 @@ describe('reading a recording after its game is finished', () => {
     });
 
     await readWinningPoint();
-    expect(getReading('winning-point')).toEqual({
+    expect(getReading('winning-point')).toMatchObject({
       phase: 'idle',
-      errorMessage: "Couldn't save the plays. Your recording is saved.",
+      failure: { message: "Couldn't save the plays. Your recording is saved." },
     });
     expect(getThrows(await loadSavedGame())).toHaveLength(1);
 

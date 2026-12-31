@@ -51,7 +51,9 @@ export function startLiveReading({
     } catch (error) {
       // Everything left is read once the recording ends.
       phase = 'stopped';
-      if (getNarrationFailure(error).shouldReport) reportError('narration-live-reading', error);
+      if (getNarrationFailure(error).reason === 'unexpected') {
+        reportError('narration-live-reading', error);
+      }
     }
   };
 

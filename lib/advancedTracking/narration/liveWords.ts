@@ -2,12 +2,7 @@ import { reportError } from '@/lib/sentry';
 
 import { createNarrationAudioPart } from './narrationAudioFile';
 import { type AudioSlice, findNextCut, hasSpeech } from './narrationCuts';
-import {
-  getNarrationFailure,
-  isConnectionFailure,
-  type LiveRecording,
-  requestNarrationWords,
-} from './narrationRequest';
+import { getNarrationFailure, type LiveRecording, requestNarrationWords } from './narrationRequest';
 
 const UPDATE_SECONDS = 1.5;
 
@@ -62,8 +57,9 @@ export function startLiveWords({
       if (isSettled) settledWords = heardWords;
       onWordsHeard(heardWords);
     } catch (error) {
-      if (getNarrationFailure(error).shouldReport) reportError('narration-live-words', error);
-      if (phase === 'hearing') phase = isConnectionFailure(error) ? 'listening' : 'stopped';
+      const { reason } = getNarrationFailure(error);
+      if (reason === 'unexpected') reportError('narration-live-words', error);
+      if (phase === 'hearing') phase = reason === 'no-connection' ? 'listening' : 'stopped';
     }
   };
 

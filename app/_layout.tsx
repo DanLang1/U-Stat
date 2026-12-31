@@ -17,11 +17,13 @@ import { useMoveLegacyPreGameSettings } from '@/hooks/basic/useMoveLegacyPreGame
 import { useOrientationLock } from '@/hooks/useOrientationLock';
 import { queryClient } from '@/lib/queryClient';
 import { initializeSentry, wrap } from '@/lib/sentry';
+import { startNarrationRetries } from '@/store/advancedTracking/narrationRetries';
 import { useTrackedSettingsStore } from '@/store/settingsStore';
 
 import 'react-native-reanimated';
 
 initializeSentry();
+startNarrationRetries();
 
 // Root layout and nested layout errors land here.
 export const ErrorBoundary = RootErrorBoundary;

@@ -50,6 +50,6 @@ export function NarrationUnreadStatus({
 
 function getUnreadMessage(reading: NarrationReading): string {
   if (reading.phase === 'nothing-heard') return 'No plays were heard.';
-  const errorMessage = reading.phase === 'idle' ? reading.errorMessage : null;
-  return errorMessage ?? "Your last recording hasn't been read yet.";
+  const failure = reading.phase === 'idle' ? reading.failure : null;
+  return failure?.message ?? "Your last recording hasn't been read yet.";
 }

@@ -21,6 +21,7 @@ import {
 } from '@/lib/advancedTracking/narration/narrationAudioFile';
 import {
   getNarrationFailure,
+  type NarrationFailure,
   type NarrationLineup,
   type NarrationProgress,
   requestNarrationRead,
@@ -71,8 +72,8 @@ export interface ReadNarration {
 }
 
 export type NarrationReading =
-  /** `errorMessage` says why the last attempt failed. */
-  | { phase: 'idle'; errorMessage: string | null }
+  /** `failure` is from the last attempt. */
+  | { phase: 'idle'; failure: NarrationFailure | null }
   | { phase: 'reading' }
   | { phase: 'nothing-heard' }
   /** The plays are in the live game, which is still being written to disk. */
@@ -86,7 +87,7 @@ interface PendingNarrationsState {
   /** By narration ID. Not persisted, because a restart ends the requests. */
   readings: Record<string, NarrationReading>;
   addPendingNarration: (narration: PendingNarration) => void;
-  /** Puts the plays in the game. */
+  /** Puts the plays in the game. Does nothing while the recording is already being read. */
   readPendingNarration: (id: string) => Promise<void>;
   deletePendingNarration: (id: string) => void;
   /** Lets the game go on while the recording is being read. */
@@ -98,7 +99,7 @@ interface PendingNarrationsState {
   clearReadNarrations: () => void;
 }
 
-const IDLE: NarrationReading = { phase: 'idle', errorMessage: null };
+const IDLE: NarrationReading = { phase: 'idle', failure: null };
 
 export const getNarrationReading = (
   readings: Record<string, NarrationReading>,
@@ -126,13 +127,14 @@ function recordStandIn(ending: TappedEndingKind): StandInEnding {
   };
 }
 
-/** Null when the user has undone the point. */
+/** Null when the point has no place for them, because the user has undone it. */
 function recordInLiveGame(
   { pointId, standIn }: PendingNarration,
   plays: NarratedPlays,
 ): NarratedPointRecord | null {
   const { currentGame, recordNarratedPoint, replaceStandIn } = useAdvancedTrackingStore.getState();
-  if (currentGame != null && standIn != null && isStandInInGame(currentGame, standIn)) {
+  if (currentGame == null) throw new Error('The live game is not loaded yet.');
+  if (standIn != null && isStandInInGame(currentGame, standIn)) {
     return replaceStandIn(standIn, plays);
   }
   return getCurrentPoint(currentGame)?.id === pointId ? recordNarratedPoint(plays) : null;
@@ -187,7 +189,9 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
   immer(
     persist(
       (set, get) => {
-        const getPendingNarration = (id: string) => findNarration(get().pendingNarrations, id);
+        /** Undefined once it has been read or deleted, which can happen while the user decides. */
+        const findPendingNarration = (id: string) =>
+          get().pendingNarrations.find((narration) => narration.id === id);
 
         const setReading = (id: string, reading: NarrationReading) => {
           set((state) => {
@@ -217,6 +221,10 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           },
 
           readPendingNarration: async (id) => {
+            const narration = findPendingNarration(id);
+            const { phase } = getNarrationReading(get().readings, id);
+            if (narration == null || phase === 'reading' || phase === 'saving') return;
+
             const {
               audioFileName,
               waveform,
@@ -225,7 +233,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               pointId,
               activePlayers,
               recordingStartedAt,
-            } = getPendingNarration(id);
+            } = narration;
             setReading(id, { phase: 'reading' });
 
             let events: NarratedEvent[];
@@ -236,38 +244,43 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               });
               events = await requestNarrationRead(unreadAudio, lineup, progress, get().deviceId);
             } catch (error) {
-              const { message, shouldReport } = getNarrationFailure(error);
-              if (shouldReport) reportError('narration-reading', error);
-              setReading(id, { phase: 'idle', errorMessage: message });
+              const failure = getNarrationFailure(error);
+              if (failure.reason === 'unexpected') reportError('narration-reading', error);
+              setReading(id, { phase: 'idle', failure });
               return;
             }
+
+            // The user can go on, finish the game or delete the recording while it is being read.
+            const latestNarration = findPendingNarration(id);
+            if (latestNarration == null) return;
 
             if (events.length === 0) {
               setReading(id, { phase: 'nothing-heard' });
               return;
             }
 
-            // The user can finish the game while the recording is being read.
-            const pendingNarration = getPendingNarration(id);
             const { currentGameId } = useAdvancedTrackingStore.getState();
-            const isLive = currentGameId === pendingNarration.gameId;
+            const isLive = currentGameId === latestNarration.gameId;
             const plays = { events, activePlayers, recordingStartedAt };
             let record: NarratedPointRecord | null;
             try {
               record = isLive
-                ? recordInLiveGame(pendingNarration, plays)
-                : await recordInSavedGame(pendingNarration, plays);
+                ? recordInLiveGame(latestNarration, plays)
+                : await recordInSavedGame(latestNarration, plays);
             } catch (error) {
               reportError('narration-save', error);
               setReading(id, {
                 phase: 'idle',
-                errorMessage: "Couldn't save the plays. Your recording is saved.",
+                failure: {
+                  reason: 'unexpected',
+                  message: "Couldn't save the plays. Your recording is saved.",
+                },
               });
               return;
             }
 
             if (record == null) {
-              setReading(id, IDLE);
+              get().deletePendingNarration(id);
               return;
             }
 
@@ -286,12 +299,10 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             get().markPlaysChecked(identifiedActionIds);
             const { readNarrations } = get();
             const clearNarrations = readNarrations.filter(
-              (narration) => narration.id !== id && countPlaysToCheck(narration) === 0,
+              (read) => read.id !== id && countPlaysToCheck(read) === 0,
             );
             set({
-              readNarrations: readNarrations.filter(
-                (narration) => !clearNarrations.includes(narration),
-              ),
+              readNarrations: readNarrations.filter((read) => !clearNarrations.includes(read)),
             });
             deleteRecordings(clearNarrations);
             await waitUntilSaved(record);
@@ -299,9 +310,10 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
           },
 
           deletePendingNarration: (id) => {
-            const { audioFileName } = getPendingNarration(id);
+            const narration = findPendingNarration(id);
+            if (narration == null) return;
             removePendingNarration(id);
-            deleteAudio(audioFileName);
+            deleteAudio(narration.audioFileName);
           },
 
           endPossession: (id, ending) => {

@@ -45,6 +45,10 @@ export const MIN_NARRATION_SECONDS = 1;
 
 /** Long enough to upload and read the longest recording on a slow connection. */
 export const NARRATION_READ_TIMEOUT_MS = 2 * 60 * 1000;
+/** Waits between tries at reading what could not be read, the last one repeated. */
+export const NARRATION_RETRY_DELAYS_MS = [30, 60, 2 * 60, 5 * 60].map((seconds) => seconds * 1000);
+/** Per recording, when the server gets it but fails. Having no connection does not count. */
+export const MAX_NARRATION_RETRIES = 5;
 /** Words that come later than this are no use to someone who is still talking. */
 export const NARRATION_WORDS_TIMEOUT_MS = 10 * 1000;
 

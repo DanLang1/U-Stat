@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { NarrationHeader } from '@/components/advancedTracking/NarrationHeader';
@@ -6,6 +6,7 @@ import { NarrationMainButton } from '@/components/advancedTracking/NarrationMain
 import { NarrationUnsavedRow } from '@/components/advancedTracking/NarrationUnsavedRow';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
+import { useExclusivePlayback } from '@/hooks/advancedTracking/useExclusivePlayback';
 import { getPointNumber } from '@/lib/advancedTracking/trackingUtils';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { pluralize } from '@/lib/utils';
@@ -27,19 +28,12 @@ export function NarrationUnsavedSheet({ game, narrations, onDismiss }: Narration
   const { palette } = useTheme();
   const { readings, readPendingNarration } = useTrackedPendingNarrationsStore();
   const [isTryingAgain, setIsTryingAgain] = useState(false);
-  const lastPlayed = useRef<{ id: string; stop: () => void } | null>(null);
+  const { pauseOthers } = useExclusivePlayback(narrations);
 
   const hasProblem = narrations.some(({ id }) =>
     hasReadingProblem(getNarrationReading(readings, id)),
   );
   const canTryAgain = hasProblem || isTryingAgain;
-
-  const stopOthers = (id: string, stop: () => void) => {
-    // The player of a recording that left the list is closed, and can't be stopped.
-    const isStillListed = narrations.some((narration) => narration.id === lastPlayed.current?.id);
-    if (isStillListed) lastPlayed.current?.stop();
-    lastPlayed.current = { id, stop };
-  };
 
   const tryAgain = async () => {
     setIsTryingAgain(true);
@@ -74,7 +68,7 @@ export function NarrationUnsavedSheet({ game, narrations, onDismiss }: Narration
             key={narration.id}
             narration={narration}
             title={`Point ${getPointNumber(game, narration.pointId)}`}
-            onPlay={(stop) => stopOthers(narration.id, stop)}
+            onPlay={(pause) => pauseOthers(narration.id, pause)}
           />
         ))}
       </ScrollView>

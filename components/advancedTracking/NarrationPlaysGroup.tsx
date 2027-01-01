@@ -22,8 +22,8 @@ interface NarrationPlaysGroupProps {
   narration: ReadNarration;
   /** Null when it is clear which point the recording is from. */
   title: string | null;
-  /** Called before playback starts, with a way to stop it. */
-  onPlay: (stop: () => void) => void;
+  /** Called before playback starts, with a way to pause it. */
+  onPlay: (pause: () => void) => void;
   onEdit: (correction: PossessionCorrection) => void;
 }
 

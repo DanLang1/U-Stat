@@ -18,8 +18,8 @@ import { Fonts } from '@/theme/theme';
 interface NarrationUnsavedRowProps {
   narration: PendingNarration;
   title: string;
-  /** Called before playback starts, with a way to stop it. */
-  onPlay: (stop: () => void) => void;
+  /** Called before playback starts, with a way to pause it. */
+  onPlay: (pause: () => void) => void;
 }
 
 /** A recording to listen to, or to delete, while its plays are not in the game. */

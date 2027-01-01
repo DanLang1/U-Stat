@@ -305,7 +305,7 @@ describe('reading a pending narration', () => {
   });
 
   it('deletes every recording of a deleted game and keeps those of other games', async () => {
-    const { readPendingNarration, deleteGameNarrations } = usePendingNarrationsStore.getState();
+    const { readPendingNarration } = usePendingNarrationsStore.getState();
     const { currentGame } = useAdvancedTrackingStore.getState();
     mockHeardEvents([heard({ thrower: 'Alex', receiver: 'Blair' })]);
     addNarration(pointId, 'read');
@@ -314,7 +314,7 @@ describe('reading a pending narration', () => {
     startAnotherGame(currentGame!);
     addNarration(pointId, 'other-game');
 
-    deleteGameNarrations(currentGame!.id);
+    await useSavedAdvancedGamesStore.getState().deleteGame(currentGame!.id);
 
     const { pendingNarrations, readNarrations } = usePendingNarrationsStore.getState();
     expect(pendingNarrations.map(({ id }) => id)).toEqual(['other-game']);

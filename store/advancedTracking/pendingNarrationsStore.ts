@@ -34,7 +34,10 @@ import { getCurrentPoint } from '@/lib/advancedTracking/trackingUtils';
 import type { PlayerRef } from '@/lib/advancedTracking/types';
 import { reportError, reportHydrationError } from '@/lib/sentry';
 import { generateId } from '@/lib/utils';
-import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
+import {
+  onAdvancedGameDeleted,
+  useSavedAdvancedGamesStore,
+} from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import type { NarratedPointRecord } from '@/store/advancedTracking/trackingStore.types';
 import { createTrackedStoreHook } from '@/store/createTrackedStoreHook';
@@ -98,8 +101,6 @@ interface PendingNarrationsState {
   markPlaysChecked: (actionIds: string[]) => void;
   /** Deletes their recordings too. */
   clearReadNarrations: (gameId: string) => void;
-  /** For a game that is deleted. Recordings that are not read yet go too. */
-  deleteGameNarrations: (gameId: string) => void;
 }
 
 const IDLE: NarrationReading = { phase: 'idle', failure: null };
@@ -393,14 +394,6 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             set({ readNarrations: readNarrations.filter((read) => read.gameId !== gameId) });
             deleteRecordings(readNarrations.filter((read) => read.gameId === gameId));
           },
-
-          deleteGameNarrations: (gameId) => {
-            const { pendingNarrations, clearReadNarrations, deletePendingNarration } = get();
-            clearReadNarrations(gameId);
-            pendingNarrations
-              .filter((pending) => pending.gameId === gameId)
-              .forEach(({ id }) => deletePendingNarration(id));
-          },
         };
       },
       {
@@ -418,5 +411,14 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
     ),
   ),
 );
+
+onAdvancedGameDeleted((gameId) => {
+  const { pendingNarrations, clearReadNarrations, deletePendingNarration } =
+    usePendingNarrationsStore.getState();
+  clearReadNarrations(gameId);
+  pendingNarrations
+    .filter((pending) => pending.gameId === gameId)
+    .forEach(({ id }) => deletePendingNarration(id));
+});
 
 export const useTrackedPendingNarrationsStore = createTrackedStoreHook(usePendingNarrationsStore);

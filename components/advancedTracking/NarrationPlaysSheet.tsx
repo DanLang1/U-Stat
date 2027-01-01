@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { NarrationCorrectionModal } from '@/components/advancedTracking/NarrationCorrectionModal';
@@ -7,6 +7,7 @@ import { NarrationMainButton } from '@/components/advancedTracking/NarrationMain
 import { NarrationPlaysGroup } from '@/components/advancedTracking/NarrationPlaysGroup';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
+import { useExclusivePlayback } from '@/hooks/advancedTracking/useExclusivePlayback';
 import type { PossessionCorrection } from '@/lib/advancedTracking/possessionCorrections';
 import { getPointNumber } from '@/lib/advancedTracking/trackingUtils';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
@@ -30,7 +31,7 @@ export function NarrationPlaysSheet({
   onDone,
 }: NarrationPlaysSheetProps) {
   const { palette } = useTheme();
-  const stopPlaying = useRef(() => {});
+  const { pausePlaying, pauseOthers } = useExclusivePlayback(narrations);
   const [correction, setCorrection] = useState<PossessionCorrection | null>(null);
 
   const hasSeveralPoints = new Set(narrations.map(({ pointId }) => pointId)).size > 1;
@@ -39,14 +40,8 @@ export function NarrationPlaysSheet({
     if (!hasSeveralPoints || !isFirstOfPoint) return null;
     return `Point ${getPointNumber(game, pointId)}`;
   };
-  const stopOthers = (stop: () => void) => {
-    stopPlaying.current();
-    stopPlaying.current = stop;
-  };
   const openEditor = (possessionCorrection: PossessionCorrection) => {
-    stopPlaying.current();
-    // A recording leaves the list, and its player closes, when its only play is removed.
-    stopPlaying.current = () => {};
+    pausePlaying();
     setCorrection(possessionCorrection);
   };
 
@@ -73,7 +68,7 @@ export function NarrationPlaysSheet({
             game={game}
             narration={narration}
             title={getTitle(narration, index)}
-            onPlay={stopOthers}
+            onPlay={(pause) => pauseOthers(narration.id, pause)}
             onEdit={openEditor}
           />
         ))}

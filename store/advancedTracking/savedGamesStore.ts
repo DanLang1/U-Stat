@@ -80,6 +80,12 @@ type SaveAdvancedGameOptions = {
 
 let summariesLoadPromise: Promise<AdvancedGameSummary[]> | null = null;
 const gameLoadPromises = new Map<string, Promise<AdvancedTrackedGame | null>>();
+const deletionListeners: ((gameId: string) => void)[] = [];
+
+/** For stores that import this one and keep their own data about a game. */
+export function onAdvancedGameDeleted(listener: (gameId: string) => void) {
+  deletionListeners.push(listener);
+}
 
 function upsertSummary(
   summaries: AdvancedGameSummary[],
@@ -294,6 +300,7 @@ export const useSavedAdvancedGamesStore = create<SavedAdvancedGamesState>()(
         }
         delete state.gamesById[gameId];
       });
+      deletionListeners.forEach((listener) => listener(gameId));
     },
   })),
 );

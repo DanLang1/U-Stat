@@ -106,6 +106,19 @@ export const getNarrationReading = (
   id: string,
 ): NarrationReading => readings[id] ?? IDLE;
 
+export function getUnreadMessage(reading: NarrationReading): string {
+  if (reading.phase === 'nothing-heard') return 'No plays were heard.';
+  const failure = reading.phase === 'idle' ? reading.failure : null;
+  return failure?.message ?? "This recording hasn't been read yet.";
+}
+
+/** More than a missing connection, which solves itself. */
+export function hasReadingProblem(reading: NarrationReading): boolean {
+  if (reading.phase === 'nothing-heard') return true;
+  const failure = reading.phase === 'idle' ? reading.failure : null;
+  return failure != null && failure.reason !== 'no-connection';
+}
+
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 
 function recordStandIn(ending: TappedEndingKind): StandInEnding {

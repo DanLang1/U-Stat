@@ -11,7 +11,7 @@ import { Fonts } from '@/theme/theme';
 interface NarrationMainButtonProps {
   testID: string;
   label: string;
-  icon: MaterialDesignIconsIconName;
+  icon?: MaterialDesignIconsIconName;
   /** Swaps the icon for a spinner. */
   isBusy?: boolean;
   disabled?: boolean;
@@ -49,9 +49,8 @@ export function NarrationMainButton({
         pressed && styles.pressed,
         disabled && !isBusy && styles.disabled,
       ]}>
-      {isBusy ? (
-        <ActivityIndicator color={contentColor} />
-      ) : (
+      {isBusy && <ActivityIndicator color={contentColor} />}
+      {!isBusy && icon != null && (
         <MaterialCommunityIcons
           name={icon}
           size={scaleBySizeClass(26, sizeClass)}

@@ -1,13 +1,10 @@
+import { NarrationEndingButtons } from '@/components/advancedTracking/NarrationEndingButtons';
 import { NarrationHeardSoFar } from '@/components/advancedTracking/NarrationHeardSoFar';
-import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
 import { NarrationPointLayout } from '@/components/advancedTracking/NarrationPointLayout';
-import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
-import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
-import { NarrationUnreadStatus } from '@/components/advancedTracking/NarrationUnreadStatus';
+import { NarrationUnsavedStatus } from '@/components/advancedTracking/NarrationUnsavedStatus';
 import { useTheme } from '@/context/ThemeContext';
 import type { AdvancedTrackedGame, Participant } from '@/lib/advancedTracking/types';
 import {
-  getNarrationReading,
   type PendingNarration,
   useTrackedPendingNarrationsStore,
 } from '@/store/advancedTracking/pendingNarrationsStore';
@@ -24,17 +21,16 @@ interface NarrationWaitingProps {
  */
 export function NarrationWaiting({ game, activePlayers, narration }: NarrationWaitingProps) {
   const { palette } = useTheme();
-  const { readings, readPendingNarration, endPossession } = useTrackedPendingNarrationsStore();
+  const { endPossession } = useTrackedPendingNarrationsStore();
   const { progress, unreadWords } = narration;
-  const isReading = getNarrationReading(readings, narration.id).phase !== 'idle';
 
   return (
     <NarrationPointLayout
       testID="narration-waiting"
       game={game}
-      caption="Waiting for plays"
+      caption="Recording saved"
       activePlayers={activePlayers}
-      status={!isReading && <NarrationUnreadStatus narration={narration} />}>
+      status={<NarrationUnsavedStatus game={game} />}>
       <NarrationHeardSoFar
         game={game}
         heard={{ events: progress.events, unreadWords }}
@@ -42,26 +38,7 @@ export function NarrationWaiting({ game, activePlayers, narration }: NarrationWa
         color={palette.text}
         mutedColor={palette.textMuted}
       />
-      <NarrationSideButtonRow>
-        <NarrationSideButton
-          testID="narration-we-scored"
-          label="We scored"
-          onPress={() => endPossession(narration.id, 'goal')}
-        />
-        <NarrationSideButton
-          testID="narration-defense-button"
-          label="Defense"
-          onPress={() => endPossession(narration.id, 'turnover')}
-        />
-      </NarrationSideButtonRow>
-      <NarrationMainButton
-        testID="narration-read"
-        label={isReading ? 'Reading your recording' : 'Read recording'}
-        icon="refresh"
-        isBusy={isReading}
-        disabled={isReading}
-        onPress={() => readPendingNarration(narration.id)}
-      />
+      <NarrationEndingButtons onPress={(ending) => endPossession(narration.id, ending)} />
     </NarrationPointLayout>
   );
 }

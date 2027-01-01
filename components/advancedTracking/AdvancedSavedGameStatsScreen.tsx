@@ -8,6 +8,7 @@ import { AdvancedGameNoteCard } from '@/components/advancedTracking/AdvancedGame
 import { AdvancedGameNoteModal } from '@/components/advancedTracking/AdvancedGameNoteModal';
 import AdvancedGameRecoveryScreen from '@/components/advancedTracking/AdvancedGameRecoveryScreen';
 import AdvancedStatsContent from '@/components/advancedTracking/AdvancedStatsContent';
+import { NarrationUnsavedStatus } from '@/components/advancedTracking/NarrationUnsavedStatus';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useAlert } from '@/components/ui/AlertProvider';
@@ -270,6 +271,7 @@ export default function AdvancedSavedGameStatsScreen({
       />
 
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 }]}>
+        <NarrationUnsavedStatus game={rawGame} />
         {Platform.OS === 'ios' ? (
           <View
             style={[

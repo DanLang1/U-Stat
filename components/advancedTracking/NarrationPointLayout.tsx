@@ -37,7 +37,7 @@ export function NarrationPointLayout({
 
   return (
     <ThemedView testID={testID} style={styles.container}>
-      {status}
+      <View style={styles.status}>{status}</View>
       <TrackerCapBar game={game} onMenuPress={onMenuPress} />
       <NarrationPointHeader game={game} caption={caption} />
       <NarrationPlayerNames players={activePlayers} color={palette.text} />
@@ -50,6 +50,10 @@ function createStyles(sizeClass: SizeClass) {
   return StyleSheet.create({
     container: {
       flex: 1,
+    },
+    status: {
+      paddingTop: 4,
+      paddingHorizontal: 12,
     },
     footer: {
       gap: 10,

@@ -7,6 +7,7 @@ import { Fonts } from '@/theme/theme';
 interface NarrationHeaderProps {
   title: string;
   caption: string;
+  captionLines?: number;
   /** The large number on the right, such as the score. */
   figure?: string;
   figureCaption?: string;
@@ -17,6 +18,7 @@ interface NarrationHeaderProps {
 export function NarrationHeader({
   title,
   caption,
+  captionLines = 1,
   figure,
   figureCaption,
   color,
@@ -29,7 +31,7 @@ export function NarrationHeader({
     <View style={styles.header}>
       <View style={styles.titleColumn}>
         <ThemedText style={[styles.headline, { color }]}>{title}</ThemedText>
-        <ThemedText numberOfLines={1} style={[styles.caption, { color: captionColor }]}>
+        <ThemedText numberOfLines={captionLines} style={[styles.caption, { color: captionColor }]}>
           {caption}
         </ThemedText>
       </View>

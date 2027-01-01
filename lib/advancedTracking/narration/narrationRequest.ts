@@ -95,7 +95,7 @@ export interface NarrationFailure {
 export function getNarrationFailure(error: unknown): NarrationFailure {
   const status = error instanceof UstatApiError ? error.status : null;
   if (status === NETWORK_FAILURE_STATUS) {
-    return { reason: 'no-connection', message: 'No connection. Your recording is saved.' };
+    return { reason: 'no-connection', message: 'No connection. Will upload once connected' };
   }
   if (status === RATE_LIMITED_STATUS) {
     return {

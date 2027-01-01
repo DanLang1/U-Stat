@@ -8,6 +8,7 @@ import { NarrationPlaysGroup } from '@/components/advancedTracking/NarrationPlay
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
 import type { PossessionCorrection } from '@/lib/advancedTracking/possessionCorrections';
+import { getPointNumber } from '@/lib/advancedTracking/trackingUtils';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import type { ReadNarration } from '@/store/advancedTracking/pendingNarrationsStore';
 
@@ -36,7 +37,7 @@ export function NarrationPlaysSheet({
   const getTitle = ({ pointId }: ReadNarration, index: number) => {
     const isFirstOfPoint = narrations[index - 1]?.pointId !== pointId;
     if (!hasSeveralPoints || !isFirstOfPoint) return null;
-    return `Point ${game.points.findIndex((point) => point.id === pointId) + 1}`;
+    return `Point ${getPointNumber(game, pointId)}`;
   };
   const stopOthers = (stop: () => void) => {
     stopPlaying.current();

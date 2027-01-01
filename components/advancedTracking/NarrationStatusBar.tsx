@@ -60,8 +60,6 @@ function createStyles(sizeClass: SizeClass) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      marginTop: 4,
-      marginHorizontal: 12,
       paddingHorizontal: 14,
       borderRadius: 14,
       borderCurve: 'continuous',

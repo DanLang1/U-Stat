@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { NarrationNothingHeard } from '@/components/advancedTracking/NarrationNothingHeard';
 import { NarrationPossession } from '@/components/advancedTracking/NarrationPossession';
@@ -53,7 +53,9 @@ export function NarrationTracker() {
 
   return (
     <ThemedView style={styles.container}>
-      <NarrationStatus game={game} />
+      <View style={styles.status}>
+        <NarrationStatus game={game} />
+      </View>
       <TapTracker />
     </ThemedView>
   );
@@ -62,5 +64,9 @@ export function NarrationTracker() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  status: {
+    paddingTop: 4,
+    paddingHorizontal: 12,
   },
 });

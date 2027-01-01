@@ -133,7 +133,7 @@ describe('reading a pending narration', () => {
     await readPendingNarration(id);
     expect(getReading(id)).toMatchObject({
       phase: 'idle',
-      failure: { message: 'No connection. Your recording is saved.' },
+      failure: { message: 'No connection. Will upload once connected' },
     });
     expect(mockAudioFiles.size).toBe(1);
 

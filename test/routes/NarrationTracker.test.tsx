@@ -3,6 +3,7 @@ import { BackHandler } from 'react-native';
 
 import TrackerScreen from '@/app/(main)/advanced-tracking/tracker';
 import type { NarratedEvent } from '@/lib/advancedTracking/narration/narratedEvents';
+import { usePendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import { useSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useGameSessionStore } from '@/store/gameSessionStore';
@@ -107,6 +108,12 @@ async function recordAndStop() {
   await user.press(stopButton);
 }
 
+const uploadOldestByItself = () =>
+  act(async () => {
+    const { pendingNarrations, readPendingNarration } = usePendingNarrationsStore.getState();
+    await readPendingNarration(pendingNarrations[0].id);
+  });
+
 async function recordPossession() {
   await renderScreen(<TrackerScreen />);
   await recordAndStop();
@@ -198,7 +205,7 @@ describe('narrating a game', () => {
     const answerRecording = holdServerAnswer();
     letTimePass();
     await user.press(stopButton);
-    expect(await screen.findByText('Waiting for plays')).toBeVisible();
+    expect(await screen.findByText('Recording saved')).toBeVisible();
     expect(screen.getByText('Alex → Blair')).toBeVisible();
 
     await answerRecording(PASS_THEN_THROWAWAY);
@@ -470,8 +477,8 @@ describe('narrating a game', () => {
     const answerRecording = holdServerAnswer();
 
     await recordPossession();
-    expect(await screen.findByText('Waiting for plays')).toBeVisible();
-    expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
+    expect(await screen.findByText('Recording saved')).toBeVisible();
+    expect(screen.getByText('Saving plays from point 1')).toBeVisible();
     expect(screen.queryByTestId('defense-opp-turn')).not.toBeOnTheScreen();
 
     await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
@@ -486,7 +493,7 @@ describe('narrating a game', () => {
     await recordPossession();
     await user.press(await screen.findByRole('button', { name: 'We scored' }));
     expect(screen.getByTestId('between-point-start-next')).toBeVisible();
-    expect(screen.getByText('Reading point 1')).toBeVisible();
+    expect(screen.getByText('Saving plays from point 1')).toBeVisible();
 
     await answerRecording([heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })]);
 
@@ -540,20 +547,20 @@ describe('narrating a game', () => {
     expect(screen.getByRole('button', { name: '2 to check' })).toBeVisible();
   });
 
-  it('can read a finished point again after the upload fails', async () => {
-    const failed = holdServerFailure();
+  it('lets the user finish a point offline and read it later', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Failed to connect'));
     await recordPossession();
-    await user.press(await screen.findByRole('button', { name: 'We scored' }));
-    await failed();
+    expect(await screen.findByText('No connection. Will upload once connected')).toBeVisible();
+    await user.press(screen.getByRole('button', { name: 'We scored' }));
+    expect(screen.getByTestId('between-point-start-next')).toBeVisible();
 
     jest.spyOn(global, 'fetch').mockResolvedValue(
       jsonResponse({
         events: [heardEvent({ result: 'goal', thrower: 'Alex', receiver: 'Blair' })],
       }),
     );
-    await user.press(await screen.findByRole('button', { name: "Point 1 isn't read yet" }));
-    expect(screen.getByText('No connection. Your recording is saved.')).toBeVisible();
-    await user.press(screen.getByText('Read recording'));
+    expect(screen.getByRole('button', { name: "Point 1's plays aren't saved yet" })).toBeVisible();
+    await uploadOldestByItself();
 
     expect(await screen.findByText('Plays saved')).toBeVisible();
   });
@@ -563,7 +570,7 @@ describe('narrating a game', () => {
 
     await recordPossession();
     await openDefense();
-    expect(screen.getByText('Reading point 1')).toBeVisible();
+    expect(screen.getByText('Saving plays from point 1')).toBeVisible();
     await user.press(screen.getByTestId('defense-opp-goal'));
     expect(screen.getByTestId('between-point-start-next')).toBeVisible();
 
@@ -580,7 +587,7 @@ describe('narrating a game', () => {
     await openDefense();
     await failed();
     await user.press(screen.getByTestId('defense-opp-turn'));
-    expect(screen.getByRole('button', { name: "Point 1 isn't read yet" })).toBeVisible();
+    expect(screen.getByRole('button', { name: "Point 1's plays aren't saved yet" })).toBeVisible();
 
     jest.spyOn(global, 'fetch').mockResolvedValue(
       jsonResponse({
@@ -594,8 +601,7 @@ describe('narrating a game', () => {
     expect(await screen.findByTestId('between-point-start-next')).toBeVisible();
 
     jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
-    await user.press(screen.getByRole('button', { name: "Point 1 isn't read yet" }));
-    await user.press(screen.getByText('Read recording'));
+    await uploadOldestByItself();
 
     expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
     const endings = getPossessions().map(({ actions }) => actions.at(-1));
@@ -618,35 +624,51 @@ describe('narrating a game', () => {
     expect(await screen.findByText('Blair has the disc')).toBeVisible();
   });
 
-  it('reads a recording again after the upload fails', async () => {
+  it('lets the user try again when more than the connection is wrong', async () => {
+    const problem = "Couldn't read the narration. Your recording is saved.";
+    jest.spyOn(console, 'error').mockImplementation(() => {});
     jest
       .spyOn(global, 'fetch')
-      .mockRejectedValueOnce(new Error('Failed to connect'))
+      .mockResolvedValueOnce(jsonResponse({ error: 'reading_failed' }, 502))
       .mockResolvedValue(jsonResponse({ events: PASS_THEN_THROWAWAY }));
 
     await recordPossession();
-    expect(await screen.findByText('No connection. Your recording is saved.')).toBeVisible();
-    await user.press(screen.getByRole('button', { name: 'Read recording' }));
+    await user.press(await screen.findByRole('button', { name: problem }));
+    await user.press(screen.getByRole('button', { name: 'Try again now' }));
 
     expect(await screen.findByRole('button', { name: '1 to check' })).toBeVisible();
+  });
+
+  it('lists the recordings that upload by themselves once there is a connection', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Failed to connect'));
+    await recordPossession();
+    await openDefense();
+    await user.press(screen.getByTestId('defense-opp-turn'));
+    await recordAndStop();
+
+    await user.press(
+      await screen.findByRole('button', { name: 'No connection. Will upload once connected' }),
+    );
+    expect(
+      screen.getByText('Plays automatically upload once internet is available.'),
+    ).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Delete Point 1' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Try again now' })).not.toBeOnTheScreen();
   });
 
   it('deletes a recording only after the user confirms', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Failed to connect'));
     const actionsBefore = getRecordedActions();
     await recordPossession();
-    const openOptions = async () =>
-      user.press(
-        await screen.findByRole('button', { name: 'No connection. Your recording is saved.' }),
-      );
+    await user.press(
+      await screen.findByRole('button', { name: 'No connection. Will upload once connected' }),
+    );
 
-    await openOptions();
-    await user.press(screen.getByText('Delete recording'));
+    await user.press(screen.getByRole('button', { name: 'Delete Point 1' }));
     await user.press(screen.getByText('Cancel'));
     expect(screen.getByTestId('narration-waiting')).toBeVisible();
 
-    await openOptions();
-    await user.press(screen.getByText('Delete recording'));
+    await user.press(screen.getByRole('button', { name: 'Delete Point 1' }));
     await user.press(screen.getByText('Delete recording'));
 
     expect(screen.getByRole('button', { name: 'Record' })).toBeEnabled();

@@ -57,6 +57,9 @@ export function getCurrentPoint(game: AdvancedTrackedGame | null): TrackedPoint 
   return game.points[game.points.length - 1];
 }
 
+export const getPointNumber = ({ points }: AdvancedTrackedGame, pointId: string): number =>
+  points.findIndex(({ id }) => id === pointId) + 1;
+
 export function getCurrentPossession(game: AdvancedTrackedGame | null): PointPossession | null {
   const point = getCurrentPoint(game);
   if (point == null || !hasItems(point.possessions)) {

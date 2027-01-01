@@ -71,16 +71,29 @@ export interface NarrationStep {
   intendedReceiverId?: string;
 }
 
-export type TappedEndingKind = 'goal' | 'turnover';
+export type PossessionEndingKind = 'goal' | 'turnover';
 
-/** How the user said our possession ended, before the recording of it was read. */
-interface TappedEnding {
-  kind: TappedEndingKind;
+/** What the user can tap before a recording is read. `possession` means we still have the disc. */
+export type TappedEndingKind = PossessionEndingKind | 'possession';
+
+interface TappedPossessionEnding {
+  kind: PossessionEndingKind;
   /** Ms epoch. */
   at: number;
   /** Whether the user has tapped more since, so a turnover cannot have ended the point. */
   hasGoneOn: boolean;
 }
+
+interface TappedPossession {
+  kind: 'possession';
+  /** Ms epoch. */
+  at: number;
+  /** Who the plays since then say had the disc; unknown when there are none. */
+  holder: PlayerRef;
+}
+
+/** How the user said a recording ended, before it was read. */
+export type TappedEnding = TappedPossessionEnding | TappedPossession;
 
 /** What one recording says. */
 export interface NarratedPlays {
@@ -92,13 +105,13 @@ export interface NarratedPlays {
 }
 
 interface NarratedPointInput extends NarratedPlays {
-  /** Decides how our last possession ended, whatever was heard. */
+  /** Decides who has the disc after these plays, whatever was heard. */
   tappedEnding?: TappedEnding;
 }
 
 /** The recording says our possession ended another way than the user tapped. The game has the tap. */
 export interface TapDisagreement {
-  tapped: TappedEndingKind;
+  tapped: PossessionEndingKind;
   heardLabel: string;
   /** In the game only because of the tap. */
   addedActionIds: string[];
@@ -132,9 +145,11 @@ const REJECTION_NOTES: Record<CaptureIntentRejection, string> = {
 const MISSING_PLAYER_NOTE = 'Player not named or not on the field';
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
 const MISSING_THROWER_NOTE = 'Not clear who threw it';
+const NOT_NARRATED_NOTE = 'Not narrated; added to fit the game';
 const TAPPED_ENDING_NOTES: Record<TappedEndingKind, string> = {
   goal: 'You tapped that we scored',
   turnover: 'You tapped that we lost the disc',
+  possession: 'You tapped that we still had the disc',
 };
 
 export const isLeftOutForTap = (
@@ -142,15 +157,13 @@ export const isLeftOutForTap = (
   { tapped }: TapDisagreement,
 ): boolean => actionId == null && note === TAPPED_ENDING_NOTES[tapped];
 
-function contradictsTap(
-  { side, result }: NarratedEvent,
-  { kind, hasGoneOn }: TappedEnding,
-): boolean {
+function contradictsTap({ side, result }: NarratedEvent, tapped: TappedEnding): boolean {
   if (result !== 'goal' && result !== 'callahan') return false;
+  if (tapped.kind === 'possession') return true;
   const isOurPoint = (side === 'us') === (result === 'goal');
-  if (kind === 'goal') return !isOurPoint;
+  if (tapped.kind === 'goal') return !isOurPoint;
   // A Callahan against us loses the disc too.
-  return isOurPoint || hasGoneOn;
+  return isOurPoint || tapped.hasGoneOn;
 }
 
 export function splitAfterOurLastPlay(events: NarratedEvent[]) {
@@ -282,8 +295,8 @@ export function getOpponentEndingLabel(ending: EndingThrow, nameOf: NameOf): str
 }
 
 /**
- * An event the game state does not allow is skipped and reported as `rejected`. How the user tapped
- * the possession ended is added unless it was heard.
+ * An event the game state does not allow is skipped and reported as `rejected`. What the user
+ * tapped is added unless it was heard.
  */
 export function applyNarratedPoint(
   game: AdvancedTrackedGame,
@@ -338,6 +351,26 @@ export function applyNarratedPoint(
   const ourTeamHasDisc = () => getLivePlayState(game).activeSideId === game.focusSideId;
   const getHolder = () => getLivePlayState(game).holderFor(game.focusSideId);
 
+  /**
+   * Whoever is named with the disc next is who an unknown holder was, unless they threw it to
+   * that holder. Returns whether the holder was identified.
+   */
+  const identifyUnknownHolder = (player: PlayerRef): boolean => {
+    if (getHolder()?.refType !== 'unknown') return false;
+    const lastPlay = getLivePlayState(game).possession?.actions.findLast(
+      ({ kind }) => kind === 'disc_pickup' || kind === 'throw',
+    );
+    if (lastPlay?.kind === 'disc_pickup') {
+      lastPlay.player = player;
+    } else if (lastPlay?.kind === 'throw' && !isSamePlayerRef(lastPlay.thrower, player)) {
+      lastPlay.toPlayer = player;
+    } else {
+      return false;
+    }
+    identifiedActionIds.push(lastPlay.id);
+    return true;
+  };
+
   const replay = (event: NarratedEvent, tapped?: TappedEnding) => {
     saidAt = Math.max(saidAt, input.recordingStartedAt + Math.round(event.atSeconds * 1000));
 
@@ -382,7 +415,7 @@ export function applyNarratedPoint(
       addStep({
         kind: 'added',
         label,
-        note: 'Not narrated; added to fit the game',
+        note: NOT_NARRATED_NOTE,
         actionId: outcome.actionId,
       });
       return true;
@@ -391,25 +424,6 @@ export function applyNarratedPoint(
     const ensureWeHaveDisc = () =>
       ourTeamHasDisc() ||
       addMissingPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
-    /**
-     * Whoever is named with the disc next is who an unknown holder was, unless they threw it to
-     * that holder. Returns whether the holder was identified.
-     */
-    const identifyUnknownHolder = (player: PlayerRef): boolean => {
-      if (getHolder()?.refType !== 'unknown') return false;
-      const lastPlay = getLivePlayState(game).possession?.actions.findLast(
-        ({ kind }) => kind === 'disc_pickup' || kind === 'throw',
-      );
-      if (lastPlay?.kind === 'disc_pickup') {
-        lastPlay.player = player;
-      } else if (lastPlay?.kind === 'throw' && !isSamePlayerRef(lastPlay.thrower, player)) {
-        lastPlay.toPlayer = player;
-      } else {
-        return false;
-      }
-      identifiedActionIds.push(lastPlay.id);
-      return true;
-    };
     const ensureHolderIs = (thrower: PlayerRef) => {
       if (!ensureWeHaveDisc()) return false;
       const currentHolder = getHolder();
@@ -472,17 +486,17 @@ export function applyNarratedPoint(
     else replayOpponentPlay();
   };
 
-  const addTappedEnding = ({ kind, at }: TappedEnding, endingNote: string) => {
-    saidAt = Math.max(saidAt, at);
-    const addPlay = (label: string, intent: CaptureIntent, note: string | null = null) => {
-      const outcome = capture(intent);
-      if (!outcome.ok) throw new Error(`Cannot add "${label}": ${outcome.reason}.`);
-      const { actionId } = outcome;
-      const saidAtSeconds =
-        steps.findLast((step) => step.actionId === actionId)?.saidAtSeconds ?? null;
-      steps.push({ kind: 'added', label, note, saidAtSeconds, actionId });
-    };
+  const addPlay = (label: string, intent: CaptureIntent, note: string | null = null) => {
+    const outcome = capture(intent);
+    if (!outcome.ok) throw new Error(`Cannot add "${label}": ${outcome.reason}.`);
+    const { actionId } = outcome;
+    const saidAtSeconds =
+      steps.findLast((step) => step.actionId === actionId)?.saidAtSeconds ?? null;
+    steps.push({ kind: 'added', label, note, saidAtSeconds, actionId });
+  };
 
+  const addTappedEnding = ({ kind, at }: TappedPossessionEnding, endingNote: string) => {
+    saidAt = Math.max(saidAt, at);
     if (!ourTeamHasDisc()) addPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' });
     const holder = getHolder();
     if (holder == null) addPlay('Unknown picks up', { kind: 'pickup', player: UNKNOWN_PLAYER });
@@ -501,7 +515,27 @@ export function applyNarratedPoint(
     );
   };
 
-  const settleTappedEnding = (tapped: TappedEnding) => {
+  const settleTappedPossession = ({ at, holder }: TappedPossession) => {
+    saidAt = Math.max(saidAt, at);
+    if (!ourTeamHasDisc()) {
+      const note = TAPPED_ENDING_NOTES.possession;
+      addPlay('Opponent turnover', { kind: 'anonymous-opponent-turnover' }, note);
+    }
+    const heardHolder = getHolder();
+    if (heardHolder == null) {
+      addPlay(`${nameOf(holder)} picks up`, { kind: 'pickup', player: holder });
+      return;
+    }
+    const isHolderRight = holder.refType === 'unknown' || isSamePlayerRef(heardHolder, holder);
+    if (isHolderRight || identifyUnknownHolder(holder)) return;
+    addPlay(
+      `${nameOf(heardHolder)} → ${nameOf(holder)}`,
+      { kind: 'pass', receiver: holder },
+      NOT_NARRATED_NOTE,
+    );
+  };
+
+  const settleTappedEnding = (tapped: TappedPossessionEnding) => {
     const { pointIsOver } = getLivePlayState(game);
     const isHeard = pointIsOver || (tapped.kind === 'turnover' && !ourTeamHasDisc());
     if (isHeard) return;
@@ -530,7 +564,8 @@ export function applyNarratedPoint(
     opponentEvents.forEach((event) => replay(event));
   } else {
     input.events.forEach((event) => replay(event, tappedEnding));
-    if (tappedEnding != null) settleTappedEnding(tappedEnding);
+    if (tappedEnding?.kind === 'goal') settleTappedEnding(tappedEnding);
+    if (tappedEnding?.kind === 'possession') settleTappedPossession(tappedEnding);
   }
 
   return { steps, identifiedActionIds, disagreement, undoEntries, isHalftimeBreakActive };

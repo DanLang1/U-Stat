@@ -8,12 +8,12 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useTheme } from '@/context/ThemeContext';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
 import type {
+  PossessionEndingKind,
   TapDisagreement,
-  TappedEndingKind,
 } from '@/lib/advancedTracking/narration/narratedEvents';
 import { Fonts } from '@/theme/theme';
 
-const TAPPED_BUTTON_LABELS: Record<TappedEndingKind, string> = {
+const TAPPED_BUTTON_LABELS: Record<PossessionEndingKind, string> = {
   goal: 'We scored',
   turnover: 'Defense',
 };

@@ -1,6 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
 import { NarrationMainButton } from '@/components/advancedTracking/NarrationMainButton';
+import { NarrationSideButton } from '@/components/advancedTracking/NarrationSideButton';
+import { NarrationSideButtonRow } from '@/components/advancedTracking/NarrationSideButtonRow';
 import { ThemedText } from '@/components/ThemedText';
 import { useTheme } from '@/context/ThemeContext';
 import { scaleBySizeClass, SizeClass, useLayout } from '@/hooks/useLayout';
@@ -37,6 +39,13 @@ export function NarrationEndingButtons({ onPress }: NarrationEndingButtonsProps)
           />
         </View>
       </View>
+      <NarrationSideButtonRow>
+        <NarrationSideButton
+          testID="narration-still-have-it"
+          label="We still have it"
+          onPress={() => onPress('possession')}
+        />
+      </NarrationSideButtonRow>
     </View>
   );
 }

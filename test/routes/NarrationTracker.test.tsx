@@ -56,6 +56,9 @@ const getPossessions = () =>
   useAdvancedTrackingStore.getState().currentGame?.points[0].possessions ?? [];
 const getRecordedActions = () => getPossessions()[0].actions;
 
+const mockHeard = (events: NarratedEvent[]) =>
+  jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ events }));
+
 /** Leaves the recording being read until the returned function answers with its plays. */
 function holdServerAnswer() {
   let answer = (_response: Response) => {};
@@ -284,7 +287,7 @@ describe('narrating a game', () => {
       }),
     );
     await recordPossession();
-    expect(await screen.findByText('Unknown has the disc')).toBeVisible();
+    expect(await screen.findByText('We have the disc')).toBeVisible();
     await user.press(screen.getByRole('button', { name: '1 to check' }));
     expect(screen.getByText('Blair → Unknown: Zed is not on the field')).toBeVisible();
 
@@ -563,6 +566,27 @@ describe('narrating a game', () => {
     await uploadOldestByItself();
 
     expect(await screen.findByText('Plays saved')).toBeVisible();
+  });
+
+  it('fills in a possession recorded in two parts while offline', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Failed to connect'));
+    await recordPossession();
+    await user.press(await screen.findByRole('button', { name: 'We still have it' }));
+    expect(screen.getByText('We have the disc')).toBeVisible();
+
+    await recordAndStop();
+    await user.press(await screen.findByRole('button', { name: 'We scored' }));
+
+    mockHeard([heardEvent({ thrower: 'Alex', receiver: 'Blair' })]);
+    await uploadOldestByItself();
+    mockHeard([heardEvent({ result: 'goal', thrower: 'Blair', receiver: 'Casey' })]);
+    await uploadOldestByItself();
+
+    expect(await screen.findByText('Plays saved')).toBeVisible();
+    expect(getRecordedActions().filter(({ kind }) => kind === 'throw')).toMatchObject([
+      { result: 'complete', toPlayer: participantRef('blair') },
+      { result: 'goal', thrower: participantRef('blair'), toPlayer: participantRef('casey') },
+    ]);
   });
 
   it('lets the user track defense and set the next line while the recording is read', async () => {

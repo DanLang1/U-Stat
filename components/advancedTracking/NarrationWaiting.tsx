@@ -15,13 +15,10 @@ interface NarrationWaitingProps {
   narration: PendingNarration;
 }
 
-/**
- * Until the recording is read, only the user can say whether we scored or lost the disc. The game
- * goes on once they do.
- */
+/** Until the recording is read, only the user can say how it ended. The game goes on once they do. */
 export function NarrationWaiting({ game, activePlayers, narration }: NarrationWaitingProps) {
   const { palette } = useTheme();
-  const { endPossession } = useTrackedPendingNarrationsStore();
+  const { recordTappedEnding } = useTrackedPendingNarrationsStore();
   const { progress, unreadWords } = narration;
 
   return (
@@ -38,7 +35,7 @@ export function NarrationWaiting({ game, activePlayers, narration }: NarrationWa
         color={palette.text}
         mutedColor={palette.textMuted}
       />
-      <NarrationEndingButtons onPress={(ending) => endPossession(narration.id, ending)} />
+      <NarrationEndingButtons onPress={(ending) => recordTappedEnding(narration.id, ending)} />
     </NarrationPointLayout>
   );
 }

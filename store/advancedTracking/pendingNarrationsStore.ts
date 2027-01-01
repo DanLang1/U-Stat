@@ -91,7 +91,7 @@ interface PendingNarrationsState {
   readPendingNarration: (id: string) => Promise<void>;
   deletePendingNarration: (id: string) => void;
   /** Lets the game go on while the recording is being read. */
-  endPossession: (id: string, ending: TappedEndingKind) => void;
+  recordTappedEnding: (id: string, ending: TappedEndingKind) => void;
   /** Keeps the user's tap or puts in what the recording says, whichever fits their answer. */
   settleDisagreement: (id: string, didWeScore: boolean) => Promise<void>;
   markPlaysChecked: (actionIds: string[]) => void;
@@ -120,6 +120,11 @@ export function hasReadingProblem(reading: NarrationReading): boolean {
 }
 
 const UNKNOWN_PLAYER: PlayerRef = { refType: 'unknown' };
+const STAND_IN_THROWS: Record<TappedEndingKind, CaptureIntent> = {
+  goal: { kind: 'goal', scorer: UNKNOWN_PLAYER },
+  turnover: { kind: 'throwaway' },
+  possession: { kind: 'pass', receiver: UNKNOWN_PLAYER },
+};
 
 function recordStandIn(ending: TappedEndingKind): StandInEnding {
   const { currentGame, recordCaptureIntent } = useAdvancedTrackingStore.getState();
@@ -134,9 +139,7 @@ function recordStandIn(ending: TappedEndingKind): StandInEnding {
   return {
     pointId: point.id,
     pickupId: hasHolder ? null : record({ kind: 'pickup', player: UNKNOWN_PLAYER }),
-    throwId: record(
-      ending === 'goal' ? { kind: 'goal', scorer: UNKNOWN_PLAYER } : { kind: 'throwaway' },
-    ),
+    throwId: record(STAND_IN_THROWS[ending]),
   };
 }
 
@@ -329,7 +332,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             deleteAudio(narration.audioFileName);
           },
 
-          endPossession: (id, ending) => {
+          recordTappedEnding: (id, ending) => {
             const standIn = recordStandIn(ending);
             set((state) => {
               findNarration(state.pendingNarrations, id).standIn = standIn;

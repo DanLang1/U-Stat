@@ -79,7 +79,7 @@ describe('a finished game with an unread recording', () => {
       state.currentGame!.settings.format!.gameTo = 1;
     });
     addRecording('winning-point');
-    usePendingNarrationsStore.getState().endPossession('winning-point', 'goal');
+    usePendingNarrationsStore.getState().recordTappedEnding('winning-point', 'goal');
   });
 
   it('puts the plays in the last play on Game Complete', async () => {

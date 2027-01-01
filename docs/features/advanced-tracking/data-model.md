@@ -38,9 +38,9 @@
   stoppages move to the end of the previous possession if there is one; otherwise they are removed
   with the point.
 - A goal or turnover tapped while the possession's recording is still being read is a stand-in with
-  unknown players. The recording's plays replace it, even after the game has gone on. How the
-  possession ended stays as tapped unless the user says the recording is right, so the score never
-  changes by itself.
+  unknown players, and so is a pass when the user taps that we still have the disc. The recording's
+  plays replace it, even after the game has gone on. How the possession ended stays as tapped unless
+  the user says the recording is right, so the score never changes by itself.
 - Corrections go through the shared domain operations in `lib/advancedTracking/` and their existing
   assertions; do not add another validation pattern.
 - Undo history is local recovery state, outside the game schema, analytics, summaries, and every

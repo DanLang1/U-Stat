@@ -1,8 +1,10 @@
 import { hasItems } from '@/lib/utils';
 
+import { getLivePlayState } from '../livePlayState';
 import { getParticipantNameFromRef } from '../participantUtils';
 import type {
   AdvancedTrackedGame,
+  PlayerRef,
   PointPossession,
   PossessionAction,
   ThrowAction,
@@ -19,11 +21,12 @@ import {
   type NarratedPointWriteResult,
   type NarrationStep,
   splitAfterOurLastPlay,
+  type TappedEnding,
 } from './narratedEvents';
 
 /**
- * The goal or throwaway by unknown players that ends our possession while its recording is still
- * being read, so the game can go on.
+ * The goal, throwaway or pass by unknown players that is in the game while a recording is still
+ * being read, so the game can go on. With a pass, we still have the disc.
  */
 export interface StandInEnding {
   pointId: string;
@@ -45,8 +48,8 @@ export function isStandInInGame(
 }
 
 /**
- * Puts the plays of a recording in the game where their stand-in is. How the possession ended stays
- * as the user tapped it, whatever was heard.
+ * Puts the plays of a recording in the game where their stand-in is. Who has the disc after them
+ * stays as the user tapped it, whatever was heard.
  */
 export function replaceStandIn(
   game: AdvancedTrackedGame,
@@ -56,16 +59,13 @@ export function replaceStandIn(
 ): NarratedPointWriteResult {
   const pointIndex = game.points.findIndex(({ id }) => id === standIn.pointId);
   const point = game.points[pointIndex];
-  const { ending, before, stoppagesAfter, after } = splitAtStandIn(point, standIn);
+  const { ending, before, actionsAfter, after } = splitAtStandIn(point, standIn);
 
   const isGoal = ending.result === 'goal';
   const isFinished = game.status !== 'in_progress';
-  const hasGoneOn = isGoal || isFinished || hasItems(stoppagesAfter) || hasItems(after);
-  const tappedEnding = {
-    kind: isGoal ? 'goal' : 'turnover',
-    at: ending.recordedAt,
-    hasGoneOn,
-  } as const;
+  const hasGoneOn = isGoal || isFinished || hasItems(actionsAfter) || hasItems(after);
+  const tappedEnding = getTappedEnding(ending, hasGoneOn);
+  const isTurnover = tappedEnding.kind === 'turnover';
   if (!hasGoneOn) {
     point.possessions = before;
     return applyNarratedPoint(game, { ...plays, tappedEnding }, ctx);
@@ -86,13 +86,15 @@ export function replaceStandIn(
   };
   const { steps, ...result } = applyNarratedPoint(
     unfinishedGame,
-    { ...plays, events: isGoal ? plays.events : ourEvents, tappedEnding },
+    { ...plays, events: isTurnover ? ourEvents : plays.events, tappedEnding },
     ctx,
   );
-  unfinishedPoint.possessions.at(-1)?.actions.push(...stoppagesAfter);
+  const holder = getLivePlayState(unfinishedGame).holderFor(game.focusSideId);
+  if (holder != null) nameNextThrower(actionsAfter, holder);
+  unfinishedPoint.possessions.at(-1)?.actions.push(...actionsAfter);
   point.possessions = [...unfinishedPoint.possessions, ...after];
 
-  const opponentSteps = isGoal ? [] : rejectOpponentPlay(game, opponentEvents, after[0]);
+  const opponentSteps = isTurnover ? rejectOpponentPlay(game, opponentEvents, after[0]) : [];
   return {
     ...result,
     steps: [...steps, ...opponentSteps],
@@ -102,11 +104,32 @@ export function replaceStandIn(
   };
 }
 
+function getTappedEnding(
+  { result, recordedAt: at, toPlayer }: SplitPoint['ending'],
+  hasGoneOn: boolean,
+): TappedEnding {
+  if (result === 'complete') {
+    return { kind: 'possession', at, holder: toPlayer ?? { refType: 'unknown' } };
+  }
+  return { kind: result === 'goal' ? 'goal' : 'turnover', at, hasGoneOn };
+}
+
+/** Whoever has the disc after a recording made the throw that follows it. */
+function nameNextThrower(actionsAfter: PossessionAction[], holder: PlayerRef) {
+  const nextPlay = actionsAfter.find(({ kind }) => kind !== 'stoppage');
+  if (nextPlay?.kind === 'throw' && nextPlay.thrower.refType === 'unknown') {
+    nextPlay.thrower = holder;
+  }
+}
+
 interface SplitPoint {
   ending: ThrowAction & { recordedAt: number };
   before: PointPossession[];
-  /** Until the next pickup, a stoppage is kept in the possession that just ended. */
-  stoppagesAfter: PossessionAction[];
+  /**
+   * The rest of the same possession. Once that has ended, these are stoppages, which are kept in it
+   * until the next pickup.
+   */
+  actionsAfter: PossessionAction[];
   after: PointPossession[];
 }
 
@@ -131,7 +154,7 @@ function splitAtStandIn(
       ...possessions.slice(0, possessionIndex),
       { ...possession, actions: actions.slice(0, standInStart) },
     ].filter((earlier) => hasItems(earlier.actions)),
-    stoppagesAfter: actions.slice(endingIndex + 1),
+    actionsAfter: actions.slice(endingIndex + 1),
     after: possessions.slice(possessionIndex + 1),
   };
 }

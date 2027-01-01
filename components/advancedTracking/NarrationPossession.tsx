@@ -42,7 +42,7 @@ export function NarrationPossession({ session, point, activePlayers }: Narration
 
   const { focusSide, opponentSide } = getFocusAndOpponentSides(game);
   const discStatus =
-    discHolderRef == null
+    discHolderRef?.refType !== 'participant'
       ? 'We have the disc'
       : `${getParticipantNameFromRef(discHolderRef, activePlayers)} has the disc`;
   const sidesWithTimeout = [focusSide, opponentSide].filter(

@@ -103,10 +103,10 @@ describe('reading a pending narration', () => {
       }),
     );
     const { id } = addNarration(pointId);
-    const { readPendingNarration, endPossession } = usePendingNarrationsStore.getState();
+    const { readPendingNarration, recordTappedEnding } = usePendingNarrationsStore.getState();
 
     const read = readPendingNarration(id);
-    endPossession(id, 'turnover');
+    recordTappedEnding(id, 'turnover');
     useAdvancedTrackingStore
       .getState()
       .recordCaptureIntent({ kind: 'block', defender: participantRef('casey') });
@@ -308,11 +308,11 @@ describe('reading a pending narration', () => {
       heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey' }),
     ]);
     const { id } = addNarration(pointId);
-    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
+    const { recordTappedEnding, readPendingNarration } = usePendingNarrationsStore.getState();
     const { recordPull, undoLastOperation } = useAdvancedTrackingStore.getState();
     const [{ lines }] = useAdvancedTrackingStore.getState().currentGame!.points;
 
-    endPossession(id, 'goal');
+    recordTappedEnding(id, 'goal');
     recordPull({ lines, puller: participantRef('alex'), result: 'inbound' });
     await readPendingNarration(id);
 
@@ -329,10 +329,68 @@ describe('reading a pending narration', () => {
     expect(getLastResults()).toEqual(['complete']);
   });
 
+  it.each([
+    ['first', 'second', 'third'],
+    ['first', 'third', 'second'],
+    ['second', 'first', 'third'],
+    ['second', 'third', 'first'],
+    ['third', 'first', 'second'],
+    ['third', 'second', 'first'],
+  ] as const)('puts the parts of a possession in order when read %s, %s, %s', async (...order) => {
+    const { recordTappedEnding, readPendingNarration } = usePendingNarrationsStore.getState();
+    const partEvents = {
+      first: heard({ thrower: 'Alex', receiver: 'Blair' }),
+      second: heard({ thrower: 'Blair', receiver: 'Casey' }),
+      third: heard({ result: 'goal', thrower: 'Casey', receiver: 'Alex' }),
+    };
+    addNarration(pointId, 'first');
+    recordTappedEnding('first', 'possession');
+    addNarration(pointId, 'second');
+    recordTappedEnding('second', 'possession');
+    addNarration(pointId, 'third');
+    recordTappedEnding('third', 'goal');
+
+    for (const part of order) {
+      mockHeardEvents([partEvents[part]]);
+      await readPendingNarration(part);
+    }
+
+    const [alex, blair, casey] = ['alex', 'blair', 'casey'].map(participantRef);
+    expect(getPossessions()).toHaveLength(1);
+    expect(getPossessions()[0].actions.filter(({ kind }) => kind === 'throw')).toMatchObject([
+      { result: 'complete', thrower: alex, toPlayer: blair },
+      { result: 'complete', thrower: blair, toPlayer: casey },
+      { result: 'goal', thrower: casey, toPlayer: alex },
+    ]);
+  });
+
+  it('can still undo a goal that the plays before it moved to another possession', async () => {
+    addNarration(pointId, 'first-part');
+    const { recordTappedEnding, readPendingNarration } = usePendingNarrationsStore.getState();
+    recordTappedEnding('first-part', 'possession');
+    addNarration(pointId, 'second-part');
+    recordTappedEnding('second-part', 'goal');
+
+    mockHeardEvents([
+      ...PASS_THEN_THROWAWAY,
+      heard({ side: 'opponent', result: 'throwaway' }),
+      heard({ result: 'pickup', thrower: 'Casey' }),
+    ]);
+    await readPendingNarration('first-part');
+    expect(getPossessions()).toHaveLength(3);
+    expect(getPossessions()[2].actions.at(-1)).toMatchObject({
+      result: 'goal',
+      thrower: participantRef('casey'),
+    });
+
+    expect(useAdvancedTrackingStore.getState().undoLastOperation()).toBe(true);
+    expect(getPossessions()[2].actions).toHaveLength(1);
+  });
+
   it('saves the plays as usual once the user has undone the goal they tapped', async () => {
     mockHeardEvents(PASS_THEN_THROWAWAY);
     const { id } = addNarration(pointId);
-    usePendingNarrationsStore.getState().endPossession(id, 'goal');
+    usePendingNarrationsStore.getState().recordTappedEnding(id, 'goal');
     useAdvancedTrackingStore.getState().undoLastOperation();
 
     await usePendingNarrationsStore.getState().readPendingNarration(id);
@@ -342,9 +400,9 @@ describe('reading a pending narration', () => {
 
   it('keeps one recording waiting while another is read', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Failed to connect'));
-    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
+    const { recordTappedEnding, readPendingNarration } = usePendingNarrationsStore.getState();
     addNarration(pointId, 'offline');
-    endPossession('offline', 'goal');
+    recordTappedEnding('offline', 'goal');
     await readPendingNarration('offline');
 
     addNarration(pointId, 'reading');
@@ -370,7 +428,7 @@ describe('reading a recording after its game is finished', () => {
       state.currentGame!.settings.format!.gameTo = 1;
     });
     addNarration(game.points[0].id, 'winning-point');
-    usePendingNarrationsStore.getState().endPossession('winning-point', 'goal');
+    usePendingNarrationsStore.getState().recordTappedEnding('winning-point', 'goal');
     await useAdvancedTrackingStore.getState().finalizeGame();
   });
 
@@ -436,8 +494,8 @@ describe('settling a tap that disagrees with the recording', () => {
   async function readAfterTap(tapped: TappedEndingKind, events: NarratedEvent[]) {
     mockHeardEvents(events);
     const { id } = addNarration(pointId);
-    const { endPossession, readPendingNarration } = usePendingNarrationsStore.getState();
-    endPossession(id, tapped);
+    const { recordTappedEnding, readPendingNarration } = usePendingNarrationsStore.getState();
+    recordTappedEnding(id, tapped);
     await readPendingNarration(id);
     return id;
   }

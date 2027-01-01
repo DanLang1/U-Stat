@@ -145,6 +145,20 @@ export function replaceUndoEntries(
   undoStack.splice(firstIndex, undoStack.filter(isReplaced).length, ...entries);
 }
 
+/** Plays put in front of others can move those to another possession. */
+export function updateUndoPossessions(
+  undoStack: AdvancedTrackingUndoEntry[],
+  { id: pointId, possessions }: TrackedPoint,
+): void {
+  for (const entry of undoStack) {
+    if (entry.kind !== 'action' || entry.pointId !== pointId) continue;
+    const possession = possessions.find(({ actions }) =>
+      actions.some(({ id }) => id === entry.actionId),
+    );
+    if (possession != null) entry.possessionId = possession.id;
+  }
+}
+
 export function removeUndoEntry(undoStack: AdvancedTrackingUndoEntry[], actionId: string): void {
   const index = undoStack.findIndex(
     (candidate) => candidate.kind === 'action' && candidate.actionId === actionId,

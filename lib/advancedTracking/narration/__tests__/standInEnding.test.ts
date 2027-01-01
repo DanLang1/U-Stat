@@ -312,3 +312,76 @@ describe('a turnover the user tapped', () => {
     });
   });
 });
+
+describe('a possession the user tapped that we kept', () => {
+  const arrangeKeptDisc = (nextHolder = UNKNOWN_PLAYER) =>
+    createAdvancedGameScenario()
+      .startPoint({ id: STAND_IN.pointId, puller: UNTRACKED_PLAYER })
+      .pickup(UNKNOWN_PLAYER, { id: STAND_IN.pickupId! })
+      .complete(nextHolder, { id: STAND_IN.throwId, recordedAt: TAPPED_AT });
+  const CASEY = participantRef('casey');
+
+  it('has its plays followed by a timeout and a goal, thrown by whoever had the disc', () => {
+    const game = arrangeKeptDisc().stoppage('timeout').goal(UNKNOWN_PLAYER).build();
+
+    const { possessions, actions, goal, steps } = read(game, [ALEX_TO_BLAIR]);
+
+    expect(possessions).toHaveLength(1);
+    expect(actions.map(({ kind }) => kind)).toEqual([
+      'pull',
+      'disc_pickup',
+      'throw',
+      'stoppage',
+      'throw',
+    ]);
+    expect(goal).toMatchObject({ result: 'goal', thrower: participantRef('blair') });
+    expect(steps.map(({ label }) => label)).toEqual(['Alex picks up', 'Alex → Blair']);
+  });
+
+  it('goes on in a new possession when the recording ends without the disc', () => {
+    const game = arrangeKeptDisc().goal(UNKNOWN_PLAYER).build();
+
+    const { gameWithPlays, possessions, steps } = read(game, [ALEX_TO_BLAIR, BLAIR_THROWAWAY]);
+
+    expect(possessions.map(({ sideId }) => sideId)).toEqual(['focus', 'opponent', 'focus']);
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 1, opponent: 0 });
+    expect(steps).toContainEqual(
+      expect.objectContaining({
+        label: 'Opponent turnover',
+        note: 'You tapped that we still had the disc',
+      }),
+    );
+  });
+
+  it('leaves out a goal that was heard, for the user to check', () => {
+    const { gameWithPlays, steps } = read(arrangeKeptDisc().build(), [
+      ALEX_TO_BLAIR,
+      heard({ result: 'goal', thrower: 'Blair', receiver: 'Casey', atSeconds: 9 }),
+    ]);
+
+    expect(getGameScore(gameWithPlays)).toEqual({ focus: 0, opponent: 0 });
+    expect(steps.at(-1)).toMatchObject({
+      kind: 'rejected',
+      label: 'Goal: Blair → Casey',
+      note: 'You tapped that we still had the disc',
+    });
+  });
+
+  it('adds the pass to whoever a later recording, read first, had with the disc', () => {
+    const game = arrangeKeptDisc(CASEY).goal(participantRef('alex')).build();
+
+    const { steps, goal } = read(game, [ALEX_TO_BLAIR]);
+
+    expect(steps.at(-1)).toMatchObject({ kind: 'added', label: 'Blair → Casey' });
+    expect(goal).toMatchObject({ thrower: CASEY, toPlayer: participantRef('alex') });
+  });
+
+  it('takes a catcher nobody heard for whoever had the disc next', () => {
+    const game = arrangeKeptDisc(CASEY).goal(participantRef('alex')).build();
+
+    const { actions, steps } = read(game, [heard({ thrower: 'Alex' })]);
+
+    expect(actions.at(-2)).toMatchObject({ thrower: participantRef('alex'), toPlayer: CASEY });
+    expect(steps).toHaveLength(2);
+  });
+});

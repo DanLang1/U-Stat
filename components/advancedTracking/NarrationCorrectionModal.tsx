@@ -1,10 +1,10 @@
 import { AdvancedTouchCorrectionModal } from '@/components/advancedTracking/AdvancedTouchCorrectionModal';
 import { AdvancedTurnoverCorrectionModal } from '@/components/advancedTracking/AdvancedTurnoverCorrectionModal';
+import { useGameCorrections } from '@/hooks/advancedTracking/useGameCorrections';
 import type { AdvancedTouchCorrectionLocator } from '@/lib/advancedTracking/advancedTouchCorrectionUtils';
 import type { PossessionCorrection } from '@/lib/advancedTracking/possessionCorrections';
 import type { AdvancedTrackedGame } from '@/lib/advancedTracking/types';
 import { useTrackedPendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
-import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 
 interface NarrationCorrectionModalProps {
   game: AdvancedTrackedGame;
@@ -12,14 +12,13 @@ interface NarrationCorrectionModalProps {
   onClose: () => void;
 }
 
-/** Fixes a possession of the current game. The plays a fix changes no longer need a check. */
+/** Fixes a possession. The plays a fix changes no longer need a check. */
 export function NarrationCorrectionModal({
   game,
   correction,
   onClose,
 }: NarrationCorrectionModalProps) {
-  const { correctCurrentTouch, addCurrentMissedPass, removeCurrentCatch, correctCurrentTurnover } =
-    useTrackedAdvancedTrackingStore();
+  const { correctTouch, addMissedPass, removeCatch, correctTurnover } = useGameCorrections(game.id);
   const { readNarrations, markPlaysChecked } = useTrackedPendingNarrationsStore();
 
   if (correction.kind === 'turnover') {
@@ -38,7 +37,7 @@ export function NarrationCorrectionModal({
         focusSideId={game.focusSideId}
         onClose={onClose}
         onSave={async (input) => {
-          await correctCurrentTurnover(input);
+          await correctTurnover(input);
           const hasNewThrower =
             input.throwerParticipantId != null &&
             input.throwerParticipantId !== thrower.currentParticipantId;
@@ -63,15 +62,15 @@ export function NarrationCorrectionModal({
       context={correction}
       onClose={onClose}
       onSave={async (locator, participantId) => {
-        await correctCurrentTouch({ ...locator, participantId });
+        await correctTouch({ ...locator, participantId });
         markPlaysChecked(getChangedActionIds(locator));
       }}
       onAddMissedPass={async (input) => {
-        await addCurrentMissedPass(input);
+        await addMissedPass(input);
         markPlaysChecked(getChangedActionIds(input));
       }}
       onRemoveCatch={async (input) => {
-        await removeCurrentCatch(input);
+        await removeCatch(input);
         markPlaysChecked(getChangedActionIds(input));
       }}
     />

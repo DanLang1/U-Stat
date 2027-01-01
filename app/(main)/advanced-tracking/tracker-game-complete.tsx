@@ -3,7 +3,7 @@ import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { GameCompleteLastActionCard } from '@/components/advancedTracking/GameCompleteLastActionCard';
-import { NarrationUnsavedStatus } from '@/components/advancedTracking/NarrationUnsavedStatus';
+import { NarrationFinishedStatus } from '@/components/advancedTracking/NarrationFinishedStatus';
 import { GameCompleteContent } from '@/components/game-complete/GameCompleteContent';
 import { useAlert } from '@/components/ui/AlertProvider';
 import { useTheme } from '@/context/ThemeContext';
@@ -155,7 +155,7 @@ export default function TrackerGameCompleteScreen() {
             : undefined
         }>
         {showLastActionCard ? <GameCompleteLastActionCard game={game} /> : null}
-        <NarrationUnsavedStatus game={game} />
+        <NarrationFinishedStatus game={game} />
       </GameCompleteContent>
     </>
   );

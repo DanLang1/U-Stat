@@ -8,7 +8,7 @@ import { AdvancedGameNoteCard } from '@/components/advancedTracking/AdvancedGame
 import { AdvancedGameNoteModal } from '@/components/advancedTracking/AdvancedGameNoteModal';
 import AdvancedGameRecoveryScreen from '@/components/advancedTracking/AdvancedGameRecoveryScreen';
 import AdvancedStatsContent from '@/components/advancedTracking/AdvancedStatsContent';
-import { NarrationUnsavedStatus } from '@/components/advancedTracking/NarrationUnsavedStatus';
+import { NarrationFinishedStatus } from '@/components/advancedTracking/NarrationFinishedStatus';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useAlert } from '@/components/ui/AlertProvider';
@@ -42,6 +42,7 @@ import {
   SHARE_DATA_UPLOAD_ERROR_MESSAGE,
 } from '@/lib/sharing/shareActionUtils';
 import { leaveStatsScreen, type StatsScreenOrigin } from '@/lib/statsRouteScope';
+import { useTrackedPendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import { useTrackedSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useTrackedTournamentStore } from '@/store/tournamentStore';
@@ -61,6 +62,7 @@ export default function AdvancedSavedGameStatsScreen({
   const styles = createStyles(isLandscape, sizeClass);
   const { showAlert } = useAlert();
   const { deleteSavedGame } = useTrackedAdvancedTrackingStore();
+  const { deleteGameNarrations } = useTrackedPendingNarrationsStore();
   const { removeGameFromTournament } = useTrackedTournamentStore();
   const { saveGame: saveAdvancedGame } = useTrackedSavedAdvancedGamesStore();
   const { data: rawGame, isLoading } = useAdvancedGame(gameId);
@@ -155,6 +157,7 @@ export default function AdvancedSavedGameStatsScreen({
           style: 'destructive',
           onPress: async () => {
             await deleteSavedGame(gameId);
+            deleteGameNarrations(gameId);
             await removeGameFromTournament('advanced', gameId);
             router.dismissTo('/stats');
           },
@@ -271,7 +274,7 @@ export default function AdvancedSavedGameStatsScreen({
       />
 
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 }]}>
-        <NarrationUnsavedStatus game={rawGame} />
+        <NarrationFinishedStatus game={rawGame} />
         {Platform.OS === 'ios' ? (
           <View
             style={[

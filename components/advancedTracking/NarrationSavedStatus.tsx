@@ -14,10 +14,15 @@ import {
 
 interface NarrationSavedStatusProps {
   game: AdvancedTrackedGame;
+  /** Leaves out the bar when there are no plays to check. */
+  isHiddenWhenClear?: boolean;
 }
 
 /** The plays put in this game since the user last checked them. */
-export function NarrationSavedStatus({ game }: NarrationSavedStatusProps) {
+export function NarrationSavedStatus({
+  game,
+  isHiddenWhenClear = false,
+}: NarrationSavedStatusProps) {
   const { readNarrations, clearReadNarrations } = useTrackedPendingNarrationsStore();
   const [isCheckingPlays, setIsCheckingPlays] = useState(false);
 
@@ -29,6 +34,8 @@ export function NarrationSavedStatus({ game }: NarrationSavedStatusProps) {
 
   const isClear = narrations.every((narration) => countPlaysToCheck(narration) === 0);
   const label = getLabel(narrations);
+  // Fixing the last play to check should not close the list.
+  if (isHiddenWhenClear && isClear && !isCheckingPlays) return null;
 
   return (
     <>
@@ -50,7 +57,7 @@ export function NarrationSavedStatus({ game }: NarrationSavedStatusProps) {
           onDismiss={() => setIsCheckingPlays(false)}
           onDone={() => {
             setIsCheckingPlays(false);
-            clearReadNarrations();
+            clearReadNarrations(game.id);
           }}
         />
       </Modal>

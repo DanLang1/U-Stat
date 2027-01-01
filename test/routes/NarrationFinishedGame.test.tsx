@@ -1,4 +1,4 @@
-import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 
 import AdvancedGameScreen from '@/app/(main)/(hub)/(analytics)/advanced-tracking/analytics/[gameId]';
 import TrackerGameCompleteScreen from '@/app/(main)/advanced-tracking/tracker-game-complete';
@@ -31,6 +31,12 @@ const GOAL_FROM_ALEX_TO_BLAIR: NarratedEvent = {
   confidence: 'high',
   note: null,
   atSeconds: 1,
+};
+
+const UNCLEAR_GOAL: NarratedEvent = {
+  ...GOAL_FROM_ALEX_TO_BLAIR,
+  confidence: 'low',
+  note: 'Could be Casey',
 };
 
 const mockHeardEvents = (events: NarratedEvent[]) =>
@@ -110,6 +116,39 @@ describe('a finished game with an unread recording', () => {
     });
   });
 
+  it('has plays to check on Game Complete until the user is done with them', async () => {
+    mockHeardEvents([UNCLEAR_GOAL]);
+    await renderScreen(<TrackerGameCompleteScreen />);
+    await uploadByItself();
+
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+    expect(screen.getByText(/Could be Casey/)).toBeVisible();
+    await user.press(screen.getByRole('button', { name: 'Done' }));
+
+    expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
+    expect(usePendingNarrationsStore.getState().readNarrations).toEqual([]);
+  });
+
+  it('has its plays fixed in the saved game', async () => {
+    mockHeardEvents([UNCLEAR_GOAL]);
+    await openSavedGame();
+    await uploadByItself();
+
+    await user.press(await screen.findByRole('button', { name: '1 to check' }));
+    await user.press(screen.getByRole('button', { name: 'Edit players' }));
+    const editor = within(screen.getByTestId('advanced-touch-editor'));
+    await user.press(editor.getByText('Blair'));
+    await user.press(editor.getByText('Casey'));
+    await user.press(screen.getByTestId('advanced-touch-save'));
+
+    const sheet = within(await screen.findByTestId('narration-heard'));
+    expect(await sheet.findByText('Plays saved')).toBeVisible();
+    const [savedGame] = Object.values(useSavedAdvancedGamesStore.getState().gamesById);
+    expect(savedGame.points[0].possessions[0].actions.at(-1)).toMatchObject({
+      toPlayer: participantRef('casey'),
+    });
+  });
+
   it('can be deleted from the saved game when it has no plays', async () => {
     mockHeardEvents([]);
     await openSavedGame();
@@ -123,5 +162,14 @@ describe('a finished game with an unread recording', () => {
     expect(screen.queryByTestId('narration-unsaved')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('narration-status')).not.toBeOnTheScreen();
     expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]);
+  });
+
+  it('has its recording deleted along with the saved game', async () => {
+    await openSavedGame();
+
+    await user.press(screen.getByTestId('header-action-delete'));
+    await user.press(screen.getByText('Delete'));
+
+    await waitFor(() => expect(usePendingNarrationsStore.getState().pendingNarrations).toEqual([]));
   });
 });

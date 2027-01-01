@@ -62,6 +62,7 @@ export interface PendingNarration {
 /** What was heard in a recording whose plays are in the game. */
 export interface ReadNarration {
   id: string;
+  gameId: string;
   pointId: string;
   /** Kept so the user can listen to it while checking the plays. */
   audioFileName: string;
@@ -96,7 +97,9 @@ interface PendingNarrationsState {
   settleDisagreement: (id: string, didWeScore: boolean) => Promise<void>;
   markPlaysChecked: (actionIds: string[]) => void;
   /** Deletes their recordings too. */
-  clearReadNarrations: () => void;
+  clearReadNarrations: (gameId: string) => void;
+  /** For a game that is deleted. Recordings that are not read yet go too. */
+  deleteGameNarrations: (gameId: string) => void;
 }
 
 const IDLE: NarrationReading = { phase: 'idle', failure: null };
@@ -246,6 +249,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               waveform,
               lineup,
               progress,
+              gameId,
               pointId,
               activePlayers,
               recordingStartedAt,
@@ -305,6 +309,7 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
               state.readings[id] = { phase: 'saving' };
               state.readNarrations.push({
                 id,
+                gameId,
                 pointId,
                 audioFileName,
                 waveform,
@@ -383,17 +388,25 @@ export const usePendingNarrationsStore = create<PendingNarrationsState>()(
             });
           },
 
-          clearReadNarrations: () => {
+          clearReadNarrations: (gameId) => {
             const { readNarrations } = get();
-            set({ readNarrations: [] });
-            deleteRecordings(readNarrations);
+            set({ readNarrations: readNarrations.filter((read) => read.gameId !== gameId) });
+            deleteRecordings(readNarrations.filter((read) => read.gameId === gameId));
+          },
+
+          deleteGameNarrations: (gameId) => {
+            const { pendingNarrations, clearReadNarrations, deletePendingNarration } = get();
+            clearReadNarrations(gameId);
+            pendingNarrations
+              .filter((pending) => pending.gameId === gameId)
+              .forEach(({ id }) => deletePendingNarration(id));
           },
         };
       },
       {
         name: 'ultimatestats-pending-narrations',
         storage: createJSONStorage(() => AsyncStorage),
-        version: 5,
+        version: 6,
         partialize: ({ deviceId, pendingNarrations, readNarrations }) => ({
           deviceId,
           pendingNarrations,

@@ -298,8 +298,28 @@ describe('reading a pending narration', () => {
     expect(readNarrations.map(({ id }) => id)).toEqual(['unclear', 'latest']);
     expect([...mockAudioFiles]).toEqual(['unclear.wav', 'latest.wav']);
 
-    clearReadNarrations();
+    clearReadNarrations('another-game');
+    expect(mockAudioFiles.size).toBe(2);
+    clearReadNarrations(useAdvancedTrackingStore.getState().currentGameId!);
     expect(mockAudioFiles.size).toBe(0);
+  });
+
+  it('deletes every recording of a deleted game and keeps those of other games', async () => {
+    const { readPendingNarration, deleteGameNarrations } = usePendingNarrationsStore.getState();
+    const { currentGame } = useAdvancedTrackingStore.getState();
+    mockHeardEvents([heard({ thrower: 'Alex', receiver: 'Blair' })]);
+    addNarration(pointId, 'read');
+    await readPendingNarration('read');
+    addNarration(pointId, 'waiting');
+    startAnotherGame(currentGame!);
+    addNarration(pointId, 'other-game');
+
+    deleteGameNarrations(currentGame!.id);
+
+    const { pendingNarrations, readNarrations } = usePendingNarrationsStore.getState();
+    expect(pendingNarrations.map(({ id }) => id)).toEqual(['other-game']);
+    expect(readNarrations).toEqual([]);
+    expect([...mockAudioFiles]).toEqual(['other-game.wav']);
   });
 
   it('fills in a point the user said we scored, after the next one has started', async () => {

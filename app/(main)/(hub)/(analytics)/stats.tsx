@@ -36,6 +36,7 @@ import { reportError } from '@/lib/sentry';
 import { serializeAdvancedGames, serializeGames, uploadPayload } from '@/lib/sharing';
 import { type ShareAction, SHARE_DATA_UPLOAD_ERROR_MESSAGE } from '@/lib/sharing/shareActionUtils';
 import { attachTournaments, buildTournamentIndex } from '@/lib/tournamentIndex';
+import { useTrackedPendingNarrationsStore } from '@/store/advancedTracking/pendingNarrationsStore';
 import { useTrackedSavedAdvancedGamesStore } from '@/store/advancedTracking/savedGamesStore';
 import { useTrackedAdvancedTrackingStore } from '@/store/advancedTracking/trackingStore';
 import { useTrackedGameStore } from '@/store/basic/gameStore';
@@ -65,6 +66,7 @@ export default function StatsScreen() {
   const isLoadingSavedGames = basicGamesLoadStatus === 'loading' || advancedSummariesLoading;
   const didBasicGamesFailToLoad = basicGamesLoadStatus === 'failed';
   const { deleteSavedGame: deleteAdvancedSavedGame } = useTrackedAdvancedTrackingStore();
+  const { deleteGameNarrations } = useTrackedPendingNarrationsStore();
   const { loadGame: loadAdvancedGame, loadGames: loadAdvancedGames } =
     useTrackedSavedAdvancedGamesStore();
   const { showAlert } = useAlert();
@@ -202,6 +204,7 @@ export default function StatsScreen() {
               for (const gameId of advancedIds) {
                 await removeGameFromTournament('advanced', gameId);
                 await deleteAdvancedSavedGame(gameId);
+                deleteGameNarrations(gameId);
               }
               if (emptiesShownTeam) {
                 setSearchQuery('');

@@ -52,7 +52,6 @@ function makeLegacyGame(overrides: Partial<AdvancedTrackedGame> = {}): AdvancedT
 const undoEntry = {
   kind: 'action' as const,
   pointId: 'point-1',
-  possessionId: 'possession-1',
   actionId: 'action-1',
 };
 

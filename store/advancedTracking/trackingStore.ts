@@ -92,7 +92,6 @@ import {
   removeUndoEntry,
   replaceUndoEntries,
   assertValidUndoStack,
-  updateUndoPossessions,
 } from '@/lib/advancedTracking/undoOperations';
 import { reportError, reportHydrationError } from '@/lib/sentry';
 import { generateId, isRecord } from '@/lib/utils';
@@ -692,10 +691,8 @@ export const useAdvancedTrackingStore = create<AdvancedTrackingState>()(
                 capTiming: getCapTiming(),
               }),
             );
-            const { pointId, pickupId, throwId } = standIn;
+            const { pickupId, throwId } = standIn;
             replaceUndoEntries(state.undoStack, [pickupId, throwId], result.undoEntries);
-            const point = state.currentGame?.points.find(({ id }) => id === pointId);
-            if (point != null) updateUndoPossessions(state.undoStack, point);
             if (result.isHalftimeBreakActive) {
               setHalftimeBreakActive(state, true);
             }

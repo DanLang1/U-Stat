@@ -88,7 +88,7 @@ export function applyPull(
       },
     ],
   });
-  return { kind: 'action', pointId, possessionId, actionId };
+  return { kind: 'action', pointId, actionId };
 }
 
 /**
@@ -109,7 +109,6 @@ export function applyPullDropAmendment(
   const undoEntry: PullAmendmentUndoEntry = {
     kind: 'amend_pull_result',
     pointId: point.id,
-    possessionId: possession.id,
     actionId: openingAction.id,
     previousResult: openingAction.result,
     previousReceiver: openingAction.receiver,
@@ -278,12 +277,7 @@ export function applyCapture(
       player: plan.pickup.player,
       recordedAt: ctx.at,
     });
-    undoEntries.push({
-      kind: 'action',
-      pointId: point.id,
-      possessionId: possession.id,
-      actionId: pickupId,
-    });
+    undoEntries.push({ kind: 'action', pointId: point.id, actionId: pickupId });
     visibleActionId = pickupId;
   }
 
@@ -305,12 +299,7 @@ export function applyCapture(
     splitAttribution: throwInput.splitAttribution,
     recordedAt: ctx.at,
   });
-  undoEntries.push({
-    kind: 'action',
-    pointId: point.id,
-    possessionId: possession.id,
-    actionId: throwId,
-  });
+  undoEntries.push({ kind: 'action', pointId: point.id, actionId: throwId });
   const isHalftimeBreakActive = syncAfterThrow(game, throwInput.result, ctx, capTiming);
   return { undoEntries, visibleActionId: throwId, isHalftimeBreakActive };
 }

@@ -20,7 +20,6 @@ function undoOf(
   return {
     kind: 'action',
     pointId: point.id,
-    possessionId: possession.id,
     actionId: possession.actions[actionIndex].id,
   };
 }

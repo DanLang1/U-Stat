@@ -41,7 +41,6 @@ export interface UndoResult {
 
 interface ActionRef {
   pointId: string;
-  possessionId: string;
   actionId: string;
 }
 
@@ -53,12 +52,12 @@ interface ActionTarget {
 
 function resolveActionTarget(game: AdvancedTrackedGame, ref: ActionRef): ActionTarget {
   const point = game.points.find((candidate) => candidate.id === ref.pointId);
-  const possession = point?.possessions.find((candidate) => candidate.id === ref.possessionId);
+  const possession = point?.possessions.find(({ actions }) =>
+    actions.some(({ id }) => id === ref.actionId),
+  );
   const action = possession?.actions.find((candidate) => candidate.id === ref.actionId);
   if (point == null || possession == null || action == null) {
-    throw new Error(
-      `Undo target not found: point "${ref.pointId}", possession "${ref.possessionId}", action "${ref.actionId}".`,
-    );
+    throw new Error(`Undo target not found: point "${ref.pointId}", action "${ref.actionId}".`);
   }
   return { point, possession, action };
 }
@@ -145,20 +144,6 @@ export function replaceUndoEntries(
   undoStack.splice(firstIndex, undoStack.filter(isReplaced).length, ...entries);
 }
 
-/** Plays put in front of others can move those to another possession. */
-export function updateUndoPossessions(
-  undoStack: AdvancedTrackingUndoEntry[],
-  { id: pointId, possessions }: TrackedPoint,
-): void {
-  for (const entry of undoStack) {
-    if (entry.kind !== 'action' || entry.pointId !== pointId) continue;
-    const possession = possessions.find(({ actions }) =>
-      actions.some(({ id }) => id === entry.actionId),
-    );
-    if (possession != null) entry.possessionId = possession.id;
-  }
-}
-
 export function removeUndoEntry(undoStack: AdvancedTrackingUndoEntry[], actionId: string): void {
   const index = undoStack.findIndex(
     (candidate) => candidate.kind === 'action' && candidate.actionId === actionId,
@@ -207,7 +192,7 @@ function undoAction(game: AdvancedTrackedGame, entry: ActionUndoEntry, now: numb
   }
 
   // removeActionById can replace game.points or point.possessions; hold no references past it.
-  removeActionById(game, entry.pointId, entry.possessionId, entry.actionId);
+  removeActionById(game, entry.pointId, possession.id, entry.actionId);
 }
 
 function undoEarlyHalftime(game: AdvancedTrackedGame, entry: EarlyHalftimeUndoEntry): void {
@@ -260,11 +245,7 @@ export function isUndoOfPointEndingAction(
   if (entry?.kind !== 'action' || point == null) return false;
   const lastPossession = point.possessions.at(-1);
   if (lastPossession == null) return false;
-  return (
-    entry.pointId === point.id &&
-    entry.possessionId === lastPossession.id &&
-    entry.actionId === getPossessionEnd(lastPossession)?.action.id
-  );
+  return entry.actionId === getPossessionEnd(lastPossession)?.action.id;
 }
 
 /**

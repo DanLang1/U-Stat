@@ -713,7 +713,6 @@ describe('getEffectiveGameTo — soft cap edge cases', () => {
 const pt1ActionUndo: ActionUndoEntry = {
   kind: 'action',
   pointId: 'pt1',
-  possessionId: 'pos1',
   actionId: 'a1',
 };
 const pt1EarlyHalftimeUndo: EarlyHalftimeUndoEntry = {

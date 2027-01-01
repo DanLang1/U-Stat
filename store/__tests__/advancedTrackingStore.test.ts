@@ -176,7 +176,6 @@ function undoEntryForTest(game: AdvancedTrackedGame) {
   return {
     kind: 'action' as const,
     pointId: game.points[0]?.id ?? 'point-1',
-    possessionId: game.points[0]?.possessions[0]?.id ?? 'possession-1',
     actionId: game.points[0]?.possessions[0]?.actions[0]?.id ?? 'action-1',
   };
 }

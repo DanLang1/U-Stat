@@ -384,7 +384,6 @@ describe('canUndo', () => {
   const lastEntry: AdvancedTrackingUndoEntry = {
     kind: 'action',
     pointId: 'point',
-    possessionId: 'possession',
     actionId: 'action',
   };
 

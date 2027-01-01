@@ -11,7 +11,6 @@ const ADVANCED_UNDO_PAYLOAD_VERSION = 1;
 export interface ActionUndoEntry {
   kind: 'action';
   pointId: string;
-  possessionId: string;
   actionId: string;
 }
 
@@ -26,7 +25,6 @@ export interface EarlyHalftimeUndoEntry {
 export interface PullAmendmentUndoEntry {
   kind: 'amend_pull_result';
   pointId: string;
-  possessionId: string;
   actionId: string;
   previousResult: PullResult;
   previousReceiver?: PlayerRef;
@@ -84,13 +82,12 @@ function isAdvancedTrackingUndoEntry(value: unknown): value is AdvancedTrackingU
   }
 
   if (kind === 'action') {
-    return hasStringField(value, 'possessionId') && hasStringField(value, 'actionId');
+    return hasStringField(value, 'actionId');
   }
 
   if (kind === 'amend_pull_result') {
     const previousReceiver = Reflect.get(value, 'previousReceiver');
     return (
-      hasStringField(value, 'possessionId') &&
       hasStringField(value, 'actionId') &&
       isPullResult(Reflect.get(value, 'previousResult')) &&
       (previousReceiver === undefined || isPlayerRef(previousReceiver))

@@ -88,7 +88,7 @@ export function addMissedPass(
     game: mapPossessionActions(game, pointId, possessionId, (action) =>
       action.kind === 'throw' && action.id === nextActionId ? insertPassBefore(action) : action,
     ),
-    undoEntry: { kind: 'action', pointId, possessionId, actionId: passId },
+    undoEntry: { kind: 'action', pointId, actionId: passId },
     nextActionId,
   };
 }
